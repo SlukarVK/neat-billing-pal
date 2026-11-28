@@ -10,3 +10,5 @@
 - [x] Export vybraného čtvrtletí do PDF a Excelu; ověřit data a zobrazení
 
 - [x] Výpočet mezd pro běžný pracovní poměr v roce 2026; ověřit výpočty a zobrazení
+- [ ] Výběr měsíčního období na stránce Mzdy
+- [ ] Export výpočtu mzdy do PDF a Excelu; ověřit soubory a zobrazení

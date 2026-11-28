@@ -9,6 +9,38 @@ export const PAYROLL_2026 = {
   childCredits: [1267, 1860, 2320],
 } as const;
 
+export const PAYROLL_MONTHS = ["Leden", "Únor", "Březen", "Duben", "Květen", "Červen", "Červenec", "Srpen", "Září", "Říjen", "Listopad", "Prosinec"] as const;
+
+export type PayrollPeriod = { year: number; month: number };
+
+export function payrollPeriodInfo(period: PayrollPeriod) {
+  if (!Number.isInteger(period.year) || period.year < 1 || period.year > 9999 || !Number.isInteger(period.month) || period.month < 1 || period.month > 12) {
+    throw new Error("Neplatný rok nebo měsíc výpočtu mzdy.");
+  }
+  const lastDay = new Date(0);
+  lastDay.setUTCFullYear(period.year, period.month, 0);
+  const month = String(period.month).padStart(2, "0");
+  return {
+    from: `${String(period.year).padStart(4, "0")}-${month}-01`,
+    to: lastDay.toISOString().slice(0, 10),
+    label: `${PAYROLL_MONTHS[period.month - 1]} ${period.year}`,
+    supported: period.year === 2026,
+  };
+}
+
+export function shiftPayrollPeriod(period: PayrollPeriod, delta: -1 | 1): PayrollPeriod {
+  payrollPeriodInfo(period);
+  const absoluteMonth = period.year * 12 + period.month - 1 + delta;
+  const year = Math.floor(absoluteMonth / 12);
+  if (year < 1 || year > 9999) throw new Error("Období je mimo podporovaný rozsah kalendáře.");
+  return { year, month: ((absoluteMonth % 12) + 12) % 12 + 1 };
+}
+
+export function payrollExportName(period: PayrollPeriod, extension: "pdf" | "xlsx") {
+  if (!payrollPeriodInfo(period).supported) throw new Error("Export mzdy je dostupný pouze pro rok 2026.");
+  return `mzda-${period.year}-${String(period.month).padStart(2, "0")}.${extension}`;
+}
+
 export type PayrollInput = {
   gross: number;
   declaration: boolean;

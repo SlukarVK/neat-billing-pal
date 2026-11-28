@@ -188,6 +188,11 @@
   width: 100%;
 }
 
+.payroll-report.invoice-export {
+  border: 0 !important;
+  padding: 24px !important;
+}
+
 @media print {
   @page {
     size: A4 portrait;

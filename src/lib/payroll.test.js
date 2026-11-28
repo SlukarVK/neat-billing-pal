@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { calculatePayroll } from "./payroll";
+import { calculatePayroll, payrollExportName, payrollPeriodInfo, shiftPayrollPeriod } from "./payroll";
 
 const base = { gross: 40000, declaration: true, children: 0, exemptHealthMinimum: false, priorSocialBase: 0 };
 
