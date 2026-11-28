@@ -14,6 +14,7 @@ import { Route as AiUcetniRouteImport } from './routes/ai-ucetni'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DphRouteImport } from './routes/dph'
 import { Route as KontrolniHlaseniRouteImport } from './routes/kontrolni-hlaseni'
+import { Route as MzdyRouteImport } from './routes/mzdy'
 import { Route as NastaveniRouteImport } from './routes/nastaveni'
 import { Route as NavodRouteImport } from './routes/navod'
 import { Route as OsnovaRouteImport } from './routes/osnova'
@@ -50,6 +51,11 @@ const DphRoute = DphRouteImport.update({
 const KontrolniHlaseniRoute = KontrolniHlaseniRouteImport.update({
   id: '/kontrolni-hlaseni',
   path: '/kontrolni-hlaseni',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MzdyRoute = MzdyRouteImport.update({
+  id: '/mzdy',
+  path: '/mzdy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NastaveniRoute = NastaveniRouteImport.update({
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/dph': typeof DphRoute
   '/kontrolni-hlaseni': typeof KontrolniHlaseniRoute
+  '/mzdy': typeof MzdyRoute
   '/nastaveni': typeof NastaveniRoute
   '/navod': typeof NavodRoute
   '/osnova': typeof OsnovaRoute
@@ -138,6 +145,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/dph': typeof DphRoute
   '/kontrolni-hlaseni': typeof KontrolniHlaseniRoute
+  '/mzdy': typeof MzdyRoute
   '/nastaveni': typeof NastaveniRoute
   '/navod': typeof NavodRoute
   '/osnova': typeof OsnovaRoute
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/dph': typeof DphRoute
   '/kontrolni-hlaseni': typeof KontrolniHlaseniRoute
+  '/mzdy': typeof MzdyRoute
   '/nastaveni': typeof NastaveniRoute
   '/navod': typeof NavodRoute
   '/osnova': typeof OsnovaRoute
@@ -179,6 +188,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/dph'
     | '/kontrolni-hlaseni'
+    | '/mzdy'
     | '/nastaveni'
     | '/navod'
     | '/osnova'
@@ -198,6 +208,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/dph'
     | '/kontrolni-hlaseni'
+    | '/mzdy'
     | '/nastaveni'
     | '/navod'
     | '/osnova'
@@ -217,6 +228,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/dph'
     | '/kontrolni-hlaseni'
+    | '/mzdy'
     | '/nastaveni'
     | '/navod'
     | '/osnova'
@@ -237,6 +249,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   DphRoute: typeof DphRoute
   KontrolniHlaseniRoute: typeof KontrolniHlaseniRoute
+  MzdyRoute: typeof MzdyRoute
   NastaveniRoute: typeof NastaveniRoute
   NavodRoute: typeof NavodRoute
   OsnovaRoute: typeof OsnovaRoute
@@ -286,6 +299,13 @@ declare module '@tanstack/react-router' {
       path: '/kontrolni-hlaseni'
       fullPath: '/kontrolni-hlaseni'
       preLoaderRoute: typeof KontrolniHlaseniRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mzdy': {
+      id: '/mzdy'
+      path: '/mzdy'
+      fullPath: '/mzdy'
+      preLoaderRoute: typeof MzdyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/nastaveni': {
@@ -381,6 +401,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   DphRoute: DphRoute,
   KontrolniHlaseniRoute: KontrolniHlaseniRoute,
+  MzdyRoute: MzdyRoute,
   NastaveniRoute: NastaveniRoute,
   NavodRoute: NavodRoute,
   OsnovaRoute: OsnovaRoute,

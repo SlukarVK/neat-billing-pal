@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   BarChart3,
+  Calculator,
   ClipboardList,
   ListOrdered,
   BookOpen,
@@ -26,6 +27,7 @@ const NAV = [
   { to: "/prijate", label: "Přijaté faktury", icon: Inbox },
   { to: "/prehled", label: "Přehled", icon: BarChart3 },
   { to: "/ucty", label: "Účty", icon: Landmark },
+  { to: "/mzdy", label: "Mzdy", icon: Calculator },
   { to: "/dph", label: "DPH", icon: Percent },
   { to: "/priznani", label: "Přiznání DPH", icon: FileText },
   { to: "/kontrolni-hlaseni", label: "Kontrolní hlášení", icon: ClipboardList },

@@ -8,3 +8,5 @@
 - [x] Zobrazit návaznost účtů v přiznání a kontrolním hlášení; ověřit skutečné částky
 - [x] Čtvrtletní volba období na stránce DPH
 - [x] Export vybraného čtvrtletí do PDF a Excelu; ověřit data a zobrazení
+
+- [x] Výpočet mezd pro běžný pracovní poměr v roce 2026; ověřit výpočty a zobrazení
