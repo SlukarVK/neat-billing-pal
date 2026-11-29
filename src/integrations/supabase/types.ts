@@ -173,6 +173,36 @@ export type Database = {
         }
         Relationships: []
       }
+      employees: {
+        Row: {
+          created_at: string
+          gross_salary: number
+          id: string
+          name: string
+          salary_date: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          gross_salary?: number
+          id?: string
+          name: string
+          salary_date?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          gross_salary?: number
+          id?: string
+          name?: string
+          salary_date?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       invoice_items: {
         Row: {
           created_at: string

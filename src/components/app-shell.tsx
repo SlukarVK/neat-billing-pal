@@ -16,6 +16,7 @@ import {
   Plus,
   Settings,
   Sparkles,
+  Users,
   X,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +28,7 @@ const NAV = [
   { to: "/prijate", label: "Přijaté faktury", icon: Inbox },
   { to: "/prehled", label: "Přehled", icon: BarChart3 },
   { to: "/ucty", label: "Účty", icon: Landmark },
+  { to: "/zamestnanci", label: "Zaměstnanci", icon: Users },
   { to: "/mzdy", label: "Mzdy", icon: Calculator },
   { to: "/dph", label: "DPH", icon: Percent },
   { to: "/priznani", label: "Přiznání DPH", icon: FileText },

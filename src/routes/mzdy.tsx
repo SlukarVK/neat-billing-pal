@@ -1,22 +1,26 @@
 import { useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { Calculator, ChevronLeft, ChevronRight, FileDown, FileSpreadsheet, Wallet } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Calculator, ChevronLeft, ChevronRight, FileDown, FileSpreadsheet, Plus, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { calculatePayroll, PAYROLL_MONTHS, payrollExportName, payrollPeriodInfo, shiftPayrollPeriod, type PayrollPeriod } from "@/lib/payroll";
+import { supabase } from "@/integrations/supabase/client";
+import { calculatePayroll, isSalaryInPeriod, PAYROLL_MONTHS, PAYROLL_STATUS_LABELS, payrollExportName, payrollPeriodInfo, shiftPayrollPeriod, type PayrollPeriod, type PayrollStatus } from "@/lib/payroll";
 import { downloadElementAsPdf } from "@/lib/invoice-pdf";
 
 export const Route = createFileRoute("/mzdy")({
   head: () => ({ meta: [
-    { title: "Výpočet mezd 2026 — Accountrix" },
-    { name: "description", content: "Měsíční výpočet čisté mzdy, daně a odvodů pro rok 2026 s exportem do PDF a Excelu." },
-    { property: "og:title", content: "Výpočet mezd 2026 — Accountrix" },
-    { property: "og:description", content: "Mzdová kalkulačka s výběrem období, rozpisem odvodů a exportem výpočtu do PDF a Excelu." },
+    { title: "Přehled a výpočet mezd 2026 — Accountrix" },
+    { name: "description", content: "Měsíční přehled mezd zaměstnanců a výpočet čisté mzdy s exportem do PDF a Excelu." },
+    { property: "og:title", content: "Přehled a výpočet mezd 2026 — Accountrix" },
+    { property: "og:description", content: "Evidence mezd podle období, mzdová kalkulačka a export výpočtu do PDF a Excelu." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
@@ -30,6 +34,16 @@ function PayrollPage() {
   const now = new Date();
   const [period, setPeriod] = useState<PayrollPeriod>({ year: 2026, month: now.getFullYear() === 2026 ? now.getMonth() + 1 : 1 });
   const periodInfo = payrollPeriodInfo(period);
+  const { data: employees = [], isLoading: employeesLoading, error: employeesError } = useQuery({
+    queryKey: ["employees"],
+    queryFn: async () => {
+      const { data, error: queryError } = await supabase.from("employees").select("id, name, gross_salary, salary_date, status").order("salary_date", { ascending: false }).order("name");
+      if (queryError) throw queryError;
+      return data;
+    },
+  });
+  const periodEmployees = employees.filter((employee) => isSalaryInPeriod(employee.salary_date, period));
+  const periodGross = periodEmployees.reduce((sum, employee) => sum + Number(employee.gross_salary), 0);
   const reportRef = useRef<HTMLElement>(null);
   const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
   const [gross, setGross] = useState("");
@@ -111,7 +125,7 @@ function PayrollPage() {
   return <AppShell>
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-3xl font-bold">Výpočet mezd</h1>
+        <h1 className="text-3xl font-bold">Mzdy</h1>
         <p className="mt-2 text-muted-foreground">Česká republika · 2026 · pracovní poměr · celý kalendářní měsíc</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -141,8 +155,38 @@ function PayrollPage() {
       </div>
       <p className="pb-2 text-sm text-muted-foreground">{periodInfo.label} · {date(periodInfo.from)} – {date(periodInfo.to)}</p>
     </div>
-    {!periodInfo.supported && <p role="alert" className="mb-6 text-sm text-destructive">Pro rok {period.year} zatím nejsou doplněné mzdové parametry. Vyberte rok 2026.</p>}
+    {!periodInfo.supported && <p role="alert" className="mb-6 text-sm text-destructive">Pro rok {period.year} zatím nejsou doplněné mzdové parametry kalkulačky. Přehled evidovaných mezd je dostupný, pro výpočet vyberte rok 2026.</p>}
 
+    <Card className="mb-10 shadow-card">
+      <CardHeader className="flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <CardTitle className="text-lg">Přehled mezd — {periodInfo.label}</CardTitle>
+          <CardDescription>{periodEmployees.length} záznamů · hrubé mzdy celkem {money(periodGross)}</CardDescription>
+        </div>
+        <Button variant="outline" size="sm" asChild><Link to="/zamestnanci"><Plus />Přidat zaměstnance</Link></Button>
+      </CardHeader>
+      <CardContent className="overflow-x-auto p-0">
+        {employeesLoading ? <p className="p-6 text-sm text-muted-foreground">Načítám evidované mzdy…</p> : employeesError ? <p role="alert" className="p-6 text-sm text-destructive">Přehled mezd se nepodařilo načíst.</p> : <table className="w-full min-w-[560px] text-sm">
+          <thead className="border-b bg-muted/50 text-left text-muted-foreground">
+            <tr><th className="px-4 py-3">Zaměstnanec</th><th className="px-4 py-3">Datum mzdy</th><th className="px-4 py-3 text-right">Hrubá mzda</th><th className="px-4 py-3">Stav výplaty</th></tr>
+          </thead>
+          <tbody>
+            {periodEmployees.map((employee) => <tr key={employee.id} className="border-b last:border-0">
+              <td className="px-4 py-3 font-medium">{employee.name}</td>
+              <td className="px-4 py-3 whitespace-nowrap">{date(employee.salary_date)}</td>
+              <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{money(Number(employee.gross_salary))}</td>
+              <td className="px-4 py-3"><Badge variant={employee.status === "vyplacena" ? "default" : "secondary"}>{PAYROLL_STATUS_LABELS[employee.status as PayrollStatus] ?? employee.status}</Badge></td>
+            </tr>)}
+            {!periodEmployees.length && <tr><td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">V tomto měsíci nejsou evidované žádné mzdy. Přidejte je na stránce Zaměstnanci.</td></tr>}
+          </tbody>
+        </table>}
+      </CardContent>
+    </Card>
+
+    <div className="mb-6 border-t pt-8">
+      <h2 className="text-2xl font-semibold">Mzdová kalkulačka</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Samostatný orientační výpočet, který nemění evidované zaměstnance.</p>
+    </div>
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); setSubmitted(true); }}>
         <h2 className="text-lg font-semibold">Mzdové údaje</h2>

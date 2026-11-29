@@ -13,6 +13,9 @@ export const PAYROLL_MONTHS = ["Leden", "Únor", "Březen", "Duben", "Květen", 
 
 export type PayrollPeriod = { year: number; month: number };
 
+export const PAYROLL_STATUS_LABELS = { pripravena: "Připravená", schvalena: "Schválena", vyplacena: "Vyplacena" } as const;
+export type PayrollStatus = keyof typeof PAYROLL_STATUS_LABELS;
+
 export function payrollPeriodInfo(period: PayrollPeriod) {
   if (!Number.isInteger(period.year) || period.year < 1 || period.year > 9999 || !Number.isInteger(period.month) || period.month < 1 || period.month > 12) {
     throw new Error("Neplatný rok nebo měsíc výpočtu mzdy.");
@@ -34,6 +37,11 @@ export function shiftPayrollPeriod(period: PayrollPeriod, delta: -1 | 1): Payrol
   const year = Math.floor(absoluteMonth / 12);
   if (year < 1 || year > 9999) throw new Error("Období je mimo podporovaný rozsah kalendáře.");
   return { year, month: ((absoluteMonth % 12) + 12) % 12 + 1 };
+}
+
+export function isSalaryInPeriod(salaryDate: string, period: PayrollPeriod) {
+  const { from, to } = payrollPeriodInfo(period);
+  return /^\d{4}-\d{2}-\d{2}$/.test(salaryDate) && salaryDate >= from && salaryDate <= to;
 }
 
 export function payrollExportName(period: PayrollPeriod, extension: "pdf" | "xlsx") {

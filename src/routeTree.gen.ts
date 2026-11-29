@@ -22,6 +22,7 @@ import { Route as PrehledRouteImport } from './routes/prehled'
 import { Route as PrijateRouteImport } from './routes/prijate'
 import { Route as PriznaniRouteImport } from './routes/priznani'
 import { Route as UctyRouteImport } from './routes/ucty'
+import { Route as ZamestnanciRouteImport } from './routes/zamestnanci'
 import { Route as ApiAiZauctovaniRouteImport } from './routes/api/ai-zauctovani'
 import { Route as FakturyIndexRouteImport } from './routes/faktury.index'
 import { Route as FakturyNovaRouteImport } from './routes/faktury.nova'
@@ -93,6 +94,11 @@ const UctyRoute = UctyRouteImport.update({
   path: '/ucty',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ZamestnanciRoute = ZamestnanciRouteImport.update({
+  id: '/zamestnanci',
+  path: '/zamestnanci',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAiZauctovaniRoute = ApiAiZauctovaniRouteImport.update({
   id: '/api/ai-zauctovani',
   path: '/api/ai-zauctovani',
@@ -133,6 +139,7 @@ export interface FileRoutesByFullPath {
   '/prijate': typeof PrijateRoute
   '/priznani': typeof PriznaniRoute
   '/ucty': typeof UctyRoute
+  '/zamestnanci': typeof ZamestnanciRoute
   '/api/ai-zauctovani': typeof ApiAiZauctovaniRoute
   '/faktury/nova': typeof FakturyNovaRoute
   '/faktury/': typeof FakturyIndexRoute
@@ -153,6 +160,7 @@ export interface FileRoutesByTo {
   '/prijate': typeof PrijateRoute
   '/priznani': typeof PriznaniRoute
   '/ucty': typeof UctyRoute
+  '/zamestnanci': typeof ZamestnanciRoute
   '/api/ai-zauctovani': typeof ApiAiZauctovaniRoute
   '/faktury/nova': typeof FakturyNovaRoute
   '/faktury': typeof FakturyIndexRoute
@@ -174,6 +182,7 @@ export interface FileRoutesById {
   '/prijate': typeof PrijateRoute
   '/priznani': typeof PriznaniRoute
   '/ucty': typeof UctyRoute
+  '/zamestnanci': typeof ZamestnanciRoute
   '/api/ai-zauctovani': typeof ApiAiZauctovaniRoute
   '/faktury/nova': typeof FakturyNovaRoute
   '/faktury/': typeof FakturyIndexRoute
@@ -196,6 +205,7 @@ export interface FileRouteTypes {
     | '/prijate'
     | '/priznani'
     | '/ucty'
+    | '/zamestnanci'
     | '/api/ai-zauctovani'
     | '/faktury/nova'
     | '/faktury/'
@@ -216,6 +226,7 @@ export interface FileRouteTypes {
     | '/prijate'
     | '/priznani'
     | '/ucty'
+    | '/zamestnanci'
     | '/api/ai-zauctovani'
     | '/faktury/nova'
     | '/faktury'
@@ -236,6 +247,7 @@ export interface FileRouteTypes {
     | '/prijate'
     | '/priznani'
     | '/ucty'
+    | '/zamestnanci'
     | '/api/ai-zauctovani'
     | '/faktury/nova'
     | '/faktury/'
@@ -257,6 +269,7 @@ export interface RootRouteChildren {
   PrijateRoute: typeof PrijateRoute
   PriznaniRoute: typeof PriznaniRoute
   UctyRoute: typeof UctyRoute
+  ZamestnanciRoute: typeof ZamestnanciRoute
   ApiAiZauctovaniRoute: typeof ApiAiZauctovaniRoute
   FakturyNovaRoute: typeof FakturyNovaRoute
   FakturyIndexRoute: typeof FakturyIndexRoute
@@ -357,6 +370,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UctyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/zamestnanci': {
+      id: '/zamestnanci'
+      path: '/zamestnanci'
+      fullPath: '/zamestnanci'
+      preLoaderRoute: typeof ZamestnanciRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/ai-zauctovani': {
       id: '/api/ai-zauctovani'
       path: '/api/ai-zauctovani'
@@ -409,6 +429,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrijateRoute: PrijateRoute,
   PriznaniRoute: PriznaniRoute,
   UctyRoute: UctyRoute,
+  ZamestnanciRoute: ZamestnanciRoute,
   ApiAiZauctovaniRoute: ApiAiZauctovaniRoute,
   FakturyNovaRoute: FakturyNovaRoute,
   FakturyIndexRoute: FakturyIndexRoute,

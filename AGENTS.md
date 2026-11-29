@@ -12,3 +12,4 @@
 - Keep company posting defaults and report account references in `src/lib/accounting-rules.ts`; reports derive tax figures from stored invoices, not account names or balances, because invoice data retains tax rates and partner details.
 - Keep VAT calendar boundaries and period navigation in `src/lib/vat-period.ts`; update each period atomically and use the same bounds for queries and exports to prevent partial-quarter or stale exports.
 - Keep year-specific payroll parameters and pure calculations in `src/lib/payroll.ts`, separate from the payroll screen; this makes rounding, contribution caps and eligibility rules independently testable without creating accounting entries.
+- Use the shared employee salary records for both the employee page and payroll overview; keep the calculator a separate what-if tool so trying a salary never creates an employee record.

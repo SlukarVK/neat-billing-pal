@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { calculatePayroll, payrollExportName, payrollPeriodInfo, shiftPayrollPeriod } from "./payroll";
+import { calculatePayroll, isSalaryInPeriod, payrollExportName, payrollPeriodInfo, shiftPayrollPeriod } from "./payroll";
 
 const base = { gross: 40000, declaration: true, children: 0, exemptHealthMinimum: false, priorSocialBase: 0 };
 
@@ -42,5 +42,25 @@ describe("Czech monthly payroll 2026", () => {
     for (const gross of [0, -1, NaN, Infinity]) expect(() => calculatePayroll({ ...base, gross })).toThrow();
     expect(() => calculatePayroll({ ...base, children: 1.5 })).toThrow();
     expect(() => calculatePayroll({ ...base, priorSocialBase: -1 })).toThrow();
+  });
+});
+
+describe("Payroll period and exports", () => {
+  test("February 2026 covers the whole calendar month", () => {
+    expect(payrollPeriodInfo({ year: 2026, month: 2 })).toMatchObject({ from: "2026-02-01", to: "2026-02-28", label: "Únor 2026", supported: true });
+  });
+  test("period navigation crosses the year boundary", () => {
+    expect(shiftPayrollPeriod({ year: 2026, month: 1 }, -1)).toEqual({ year: 2025, month: 12 });
+    expect(shiftPayrollPeriod({ year: 2026, month: 12 }, 1)).toEqual({ year: 2027, month: 1 });
+  });
+  test("payroll overview includes both month boundaries and excludes other months", () => {
+    expect(isSalaryInPeriod("2026-02-01", { year: 2026, month: 2 })).toBe(true);
+    expect(isSalaryInPeriod("2026-02-28", { year: 2026, month: 2 })).toBe(true);
+    expect(isSalaryInPeriod("2026-03-01", { year: 2026, month: 2 })).toBe(false);
+  });
+  test("export names identify the selected month and unsupported years are rejected", () => {
+    expect(payrollExportName({ year: 2026, month: 11 }, "pdf")).toBe("mzda-2026-11.pdf");
+    expect(payrollExportName({ year: 2026, month: 2 }, "xlsx")).toBe("mzda-2026-02.xlsx");
+    expect(() => payrollExportName({ year: 2027, month: 1 }, "pdf")).toThrow("pouze pro rok 2026");
   });
 });
