@@ -57,6 +57,13 @@
       "when": 1795952675638,
       "tag": "0007_create_employee_payroll_records",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796031355729,
+      "tag": "0008_employee_details_and_payments",
+      "breakpoints": true
     }
   ]
 }

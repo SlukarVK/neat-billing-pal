@@ -14,3 +14,4 @@
 - [x] Export výpočtu mzdy do PDF a Excelu; ověřit soubory a zobrazení
 - [x] Stránka zaměstnanců se mzdou, datem a stavem
 - [x] Automatický přehled mezd z evidovaných zaměstnanců; ověřit propojení
+- [x] Evidence zaměstnanců: osobní údaje, úpravy, vyhledávání, historie výplat, export/tisk, grafy

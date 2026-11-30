@@ -173,31 +173,90 @@ export type Database = {
         }
         Relationships: []
       }
-      employees: {
+      employee_payments: {
         Row: {
           created_at: string
+          employee_id: string
           gross_salary: number
           id: string
-          name: string
           salary_date: string
           status: string
           user_id: string
         }
         Insert: {
           created_at?: string
-          gross_salary?: number
+          employee_id: string
+          gross_salary: number
           id?: string
-          name: string
-          salary_date?: string
+          salary_date: string
           status?: string
           user_id: string
         }
         Update: {
           created_at?: string
+          employee_id?: string
+          gross_salary?: number
+          id?: string
+          salary_date?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_payments_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employees: {
+        Row: {
+          address: string | null
+          birth_date: string | null
+          created_at: string
+          email: string | null
+          gross_salary: number
+          id: string
+          name: string
+          note: string | null
+          phone: string | null
+          position: string | null
+          salary_date: string
+          start_date: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          address?: string | null
+          birth_date?: string | null
+          created_at?: string
+          email?: string | null
+          gross_salary?: number
+          id?: string
+          name: string
+          note?: string | null
+          phone?: string | null
+          position?: string | null
+          salary_date?: string
+          start_date?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          address?: string | null
+          birth_date?: string | null
+          created_at?: string
+          email?: string | null
           gross_salary?: number
           id?: string
           name?: string
+          note?: string | null
+          phone?: string | null
+          position?: string | null
           salary_date?: string
+          start_date?: string | null
           status?: string
           user_id?: string
         }

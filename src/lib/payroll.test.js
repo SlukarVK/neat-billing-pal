@@ -64,3 +64,22 @@ describe("Payroll period and exports", () => {
     expect(() => payrollExportName({ year: 2027, month: 1 }, "pdf")).toThrow("pouze pro rok 2026");
   });
 });
+import { monthlyGrossTotals, yearOverYear } from "./payroll";
+describe("payment history summaries", () => {
+  const payments = [
+    { gross_salary: "40000", salary_date: "2026-01-15" },
+    { gross_salary: 35000, salary_date: "2026-01-31" },
+    { gross_salary: 42000, salary_date: "2026-03-10" },
+    { gross_salary: 50000, salary_date: "2025-03-10" },
+  ];
+  test("sums gross salaries per month of the chosen year only", () => {
+    const totals = monthlyGrossTotals(payments, 2026);
+    expect(totals[0]).toBe(75000);
+    expect(totals[1]).toBe(0);
+    expect(totals[2]).toBe(42000);
+  });
+  test("year over year compares totals and percentage", () => {
+    expect(yearOverYear(payments, 2026)).toEqual({ current: 117000, previous: 50000, changePercent: 134 });
+    expect(yearOverYear(payments, 2025).changePercent).toBeNull();
+  });
+});

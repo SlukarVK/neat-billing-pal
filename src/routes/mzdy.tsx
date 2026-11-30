@@ -35,11 +35,11 @@ function PayrollPage() {
   const [period, setPeriod] = useState<PayrollPeriod>({ year: 2026, month: now.getFullYear() === 2026 ? now.getMonth() + 1 : 1 });
   const periodInfo = payrollPeriodInfo(period);
   const { data: employees = [], isLoading: employeesLoading, error: employeesError } = useQuery({
-    queryKey: ["employees"],
+    queryKey: ["employee-payments"],
     queryFn: async () => {
-      const { data, error: queryError } = await supabase.from("employees").select("id, name, gross_salary, salary_date, status").order("salary_date", { ascending: false }).order("name");
+      const { data, error: queryError } = await supabase.from("employee_payments").select("id, gross_salary, salary_date, status, employees(name)").order("salary_date", { ascending: false });
       if (queryError) throw queryError;
-      return data;
+      return data.map((payment) => ({ id: payment.id, name: payment.employees?.name ?? "—", gross_salary: payment.gross_salary, salary_date: payment.salary_date, status: payment.status }));
     },
   });
   const periodEmployees = employees.filter((employee) => isSalaryInPeriod(employee.salary_date, period));

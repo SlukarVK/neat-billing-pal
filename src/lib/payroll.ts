@@ -87,3 +87,24 @@ export function calculatePayroll(input: PayrollInput) {
   const employerCost = Math.round((gross + employerSocial + employerHealth) * 100) / 100;
   return { gross, socialBase, employeeSocial, employerSocial, employeeHealth, employerHealth, healthTopUp, taxBase, taxBeforeCredits, taxpayerCredit, childCredit, tax, bonus, net, employerCost };
 }
+export type PayrollPaymentLike = { gross_salary: number | string; salary_date: string };
+
+/** Součty hrubých mezd po měsících zvoleného roku (index 0 = leden). */
+export function monthlyGrossTotals(payments: PayrollPaymentLike[], year: number) {
+  const totals = Array.from({ length: 12 }, () => 0);
+  for (const payment of payments) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(payment.salary_date) || Number(payment.salary_date.slice(0, 4)) !== year) continue;
+    const month = Number(payment.salary_date.slice(5, 7)) - 1;
+    totals[month] = Math.round(((totals[month] ?? 0) + Number(payment.gross_salary)) * 100) / 100;
+  }
+  return totals;
+}
+
+/** Meziroční srovnání: celkem v roce, předchozím roce a změna v % (null bez základu). */
+export function yearOverYear(payments: PayrollPaymentLike[], year: number) {
+  const sum = (values: number[]) => Math.round(values.reduce((a, b) => a + b, 0) * 100) / 100;
+  const current = sum(monthlyGrossTotals(payments, year));
+  const previous = sum(monthlyGrossTotals(payments, year - 1));
+  const changePercent = previous > 0 ? Math.round(((current - previous) / previous) * 1000) / 10 : null;
+  return { current, previous, changePercent };
+}
