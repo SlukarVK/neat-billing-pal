@@ -193,6 +193,20 @@
   padding: 24px !important;
 }
 
+.invoice-export .employee-report-actions {
+  display: none;
+}
+
+.invoice-export .employee-export-history {
+  display: block;
+}
+
+@media print {
+  .employee-export-history {
+    display: block;
+  }
+}
+
 @media print {
   @page {
     size: A4 portrait;

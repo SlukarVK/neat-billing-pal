@@ -1,0 +1,1 @@
+ALTER POLICY "Users manage own employee payments" ON public.employee_payments WITH CHECK ((select auth.uid()) = user_id AND EXISTS (SELECT 1 FROM public.employees e WHERE e.id = employee_id AND e.user_id = (select auth.uid())));

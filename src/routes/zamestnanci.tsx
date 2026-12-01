@@ -240,7 +240,7 @@ function EmployeesPage() {
                   <td className="px-4 py-3 whitespace-nowrap">{e.start_date ? formatDate(e.start_date) : "—"}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{formatCurrency(Number(e.gross_salary))}</td>
                   <td className="px-4 py-3 whitespace-nowrap">{last ? <>{formatDate(last.salary_date)} · {formatCurrency(Number(last.gross_salary))}<div className="text-xs text-muted-foreground">{count} výplat · {PAYROLL_STATUS_LABELS[last.status as PayrollStatus] ?? last.status}</div></> : "—"}</td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap print:hidden">
+                  <td className="employee-report-actions px-4 py-3 text-right whitespace-nowrap print:hidden">
                     <Button variant="ghost" size="sm" onClick={() => openHistory(e)}><History />Výplaty</Button>
                     <Button variant="ghost" size="icon" aria-label={`Upravit ${e.name}`} onClick={() => openEdit(e)}><Pencil className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" aria-label={`Smazat ${e.name}`} disabled={removePerson.isPending} onClick={() => { if (window.confirm(`Opravdu smazat ${e.name} i všechny jeho výplaty?`)) removePerson.mutate(e.id); }}><Trash2 className="h-4 w-4 text-destructive" /></Button>
@@ -291,6 +291,13 @@ function EmployeesPage() {
           </div>
         </CardContent>
       </Card>
+      <section className="employee-export-history hidden">
+        <h2 className="mb-4 text-xl font-semibold">Historie výplat</h2>
+        <table className="w-full text-sm">
+          <thead className="border-b text-left"><tr><th className="py-2">Zaměstnanec</th><th>Datum mzdy</th><th className="text-right">Hrubá mzda</th><th className="pl-4">Stav výplaty</th></tr></thead>
+          <tbody>{payments.filter((p) => filtered.some((e) => e.id === p.employee_id)).map((p) => <tr key={p.id} className="border-b"><td className="py-2">{nameOf(p.employee_id)}</td><td>{formatDate(p.salary_date)}</td><td className="text-right">{formatCurrency(Number(p.gross_salary))}</td><td className="pl-4">{PAYROLL_STATUS_LABELS[p.status as PayrollStatus] ?? p.status}</td></tr>)}</tbody>
+        </table>
+      </section>
     </div>
 
     <Dialog open={personDialog !== null} onOpenChange={(open) => { if (!open) setPersonDialog(null); }}>

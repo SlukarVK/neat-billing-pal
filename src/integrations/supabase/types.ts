@@ -29,6 +29,7 @@ export type Database = {
           received_invoice_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account: string
           amount?: number
@@ -83,6 +84,7 @@ export type Database = {
           name: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account: string
           category?: string
@@ -125,6 +127,7 @@ export type Database = {
           vat_payer: boolean
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           bank_account?: string | null
@@ -183,6 +186,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           employee_id: string
@@ -228,6 +232,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           birth_date?: string | null
@@ -275,6 +280,7 @@ export type Database = {
           user_id: string
           vat_rate: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description: string
@@ -340,6 +346,7 @@ export type Database = {
           vat_amount: number
           vat_rate: number
         }
+        ComputedFields: never
         Insert: {
           bank_account?: string | null
           client_address?: string | null
@@ -424,6 +431,7 @@ export type Database = {
           vat_amount: number
           vat_rate: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
