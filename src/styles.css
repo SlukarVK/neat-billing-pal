@@ -201,6 +201,16 @@
   display: block;
 }
 
+.vat-report.invoice-export table {
+  min-width: 0;
+}
+
+.vat-report.invoice-export th,
+.vat-report.invoice-export td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 @media print {
   .employee-export-history {
     display: block;
