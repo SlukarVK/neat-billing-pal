@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AiUcetniRouteImport } from './routes/ai-ucetni'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as DanZPrijmuRouteImport } from './routes/dan-z-prijmu'
 import { Route as DphRouteImport } from './routes/dph'
 import { Route as KontrolniHlaseniRouteImport } from './routes/kontrolni-hlaseni'
 import { Route as MzdyRouteImport } from './routes/mzdy'
@@ -42,6 +43,11 @@ const AiUcetniRoute = AiUcetniRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DanZPrijmuRoute = DanZPrijmuRouteImport.update({
+  id: '/dan-z-prijmu',
+  path: '/dan-z-prijmu',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DphRoute = DphRouteImport.update({
@@ -129,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ai-ucetni': typeof AiUcetniRoute
   '/auth': typeof AuthRoute
+  '/dan-z-prijmu': typeof DanZPrijmuRoute
   '/dph': typeof DphRoute
   '/kontrolni-hlaseni': typeof KontrolniHlaseniRoute
   '/mzdy': typeof MzdyRoute
@@ -150,6 +157,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ai-ucetni': typeof AiUcetniRoute
   '/auth': typeof AuthRoute
+  '/dan-z-prijmu': typeof DanZPrijmuRoute
   '/dph': typeof DphRoute
   '/kontrolni-hlaseni': typeof KontrolniHlaseniRoute
   '/mzdy': typeof MzdyRoute
@@ -172,6 +180,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/ai-ucetni': typeof AiUcetniRoute
   '/auth': typeof AuthRoute
+  '/dan-z-prijmu': typeof DanZPrijmuRoute
   '/dph': typeof DphRoute
   '/kontrolni-hlaseni': typeof KontrolniHlaseniRoute
   '/mzdy': typeof MzdyRoute
@@ -195,6 +204,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-ucetni'
     | '/auth'
+    | '/dan-z-prijmu'
     | '/dph'
     | '/kontrolni-hlaseni'
     | '/mzdy'
@@ -216,6 +226,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-ucetni'
     | '/auth'
+    | '/dan-z-prijmu'
     | '/dph'
     | '/kontrolni-hlaseni'
     | '/mzdy'
@@ -237,6 +248,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-ucetni'
     | '/auth'
+    | '/dan-z-prijmu'
     | '/dph'
     | '/kontrolni-hlaseni'
     | '/mzdy'
@@ -259,6 +271,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AiUcetniRoute: typeof AiUcetniRoute
   AuthRoute: typeof AuthRoute
+  DanZPrijmuRoute: typeof DanZPrijmuRoute
   DphRoute: typeof DphRoute
   KontrolniHlaseniRoute: typeof KontrolniHlaseniRoute
   MzdyRoute: typeof MzdyRoute
@@ -298,6 +311,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dan-z-prijmu': {
+      id: '/dan-z-prijmu'
+      path: '/dan-z-prijmu'
+      fullPath: '/dan-z-prijmu'
+      preLoaderRoute: typeof DanZPrijmuRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dph': {
@@ -419,6 +439,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AiUcetniRoute: AiUcetniRoute,
   AuthRoute: AuthRoute,
+  DanZPrijmuRoute: DanZPrijmuRoute,
   DphRoute: DphRoute,
   KontrolniHlaseniRoute: KontrolniHlaseniRoute,
   MzdyRoute: MzdyRoute,

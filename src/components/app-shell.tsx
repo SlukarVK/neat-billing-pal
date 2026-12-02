@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   BarChart3,
   Calculator,
+  CircleDollarSign,
   ClipboardList,
   ListOrdered,
   BookOpen,
@@ -30,6 +31,7 @@ const NAV = [
   { to: "/ucty", label: "Účty", icon: Landmark },
   { to: "/zamestnanci", label: "Zaměstnanci", icon: Users },
   { to: "/mzdy", label: "Mzdy", icon: Calculator },
+  { to: "/dan-z-prijmu", label: "Daň z příjmů", icon: CircleDollarSign },
   { to: "/dph", label: "DPH", icon: Percent },
   { to: "/priznani", label: "Přiznání DPH", icon: FileText },
   { to: "/kontrolni-hlaseni", label: "Kontrolní hlášení", icon: ClipboardList },

@@ -15,3 +15,4 @@
 - [x] Stránka zaměstnanců se mzdou, datem a stavem
 - [x] Automatický přehled mezd z evidovaných zaměstnanců; ověřit propojení
 - [x] Evidence zaměstnanců: osobní údaje, úpravy, vyhledávání, historie výplat, export/tisk, grafy
+- [x] Roční výpočet daně z příjmů OSVČ s výběrem roku a exportem PDF/Excel

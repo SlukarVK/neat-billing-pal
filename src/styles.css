@@ -193,6 +193,15 @@
   padding: 24px !important;
 }
 
+.income-tax-report.invoice-export {
+  border: 0 !important;
+  padding: 24px !important;
+}
+
+.income-tax-report.invoice-export .shadow-card {
+  box-shadow: none;
+}
+
 .invoice-export .employee-report-actions {
   display: none;
 }
