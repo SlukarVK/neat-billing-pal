@@ -8,6 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CorporateTaxCalculator } from "@/components/corporate-tax-calculator";
 import { calculateIncomeTax, INCOME_TAX_2026, incomeTaxExportName, incomeTaxPeriodInfo, shiftIncomeTaxYear, type IncomeTaxInput, type IncomeTaxResult } from "@/lib/income-tax";
 import { downloadElementAsPdf } from "@/lib/invoice-pdf";
 import { formatCurrency, formatDate } from "@/lib/invoice-utils";
@@ -15,10 +17,10 @@ import { formatCurrency, formatDate } from "@/lib/invoice-utils";
 export const Route = createFileRoute("/dan-z-prijmu")({
   head: () => ({
     meta: [
-      { title: "Výpočet daně z příjmů OSVČ 2026 — Accountrix" },
-      { name: "description", content: "Roční výpočet daně z příjmů fyzických osob se slevami, zálohami a exportem do PDF a Excelu." },
-      { property: "og:title", content: "Výpočet daně z příjmů OSVČ 2026 — Accountrix" },
-      { property: "og:description", content: "Roční orientační výpočet daně z příjmů OSVČ s výběrem období a exporty." },
+      { title: "Daň z příjmů OSVČ a s.r.o. 2026 — Accountrix" },
+      { name: "description", content: "Roční orientační výpočet daně z příjmů OSVČ i s.r.o. s výběrem období, odpočty, zálohami a exporty PDF a Excel." },
+      { property: "og:title", content: "Daň z příjmů OSVČ a s.r.o. 2026 — Accountrix" },
+      { property: "og:description", content: "Výpočet daně fyzických i právnických osob za rok 2026 s exportem do PDF a Excelu." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -51,6 +53,7 @@ const initialValues: FormValues = {
 type SubmittedCalculation = { year: number; input: IncomeTaxInput; result: IncomeTaxResult };
 
 function IncomeTaxPage() {
+  const [taxpayer, setTaxpayer] = useState<"fo" | "po">("fo");
   const [year, setYear] = useState(2026);
   const [values, setValues] = useState<FormValues>(initialValues);
   const [taxpayerCredit, setTaxpayerCredit] = useState(true);
@@ -171,13 +174,23 @@ function IncomeTaxPage() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold">Daň z příjmů</h1>
-          <p className="mt-2 text-muted-foreground">Fyzická osoba · OSVČ · celý kalendářní rok</p>
+          <p className="mt-2 text-muted-foreground">{taxpayer === "fo" ? "Fyzická osoba · OSVČ" : "Právnická osoba · s.r.o."} · celý kalendářní rok</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {taxpayer === "fo" && <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={exportDisabled} onClick={exportPdf}><FileDown />{exporting === "pdf" ? "Ukládám…" : "Export PDF"}</Button>
           <Button variant="outline" disabled={exportDisabled} onClick={exportXlsx}><FileSpreadsheet />{exporting === "xlsx" ? "Ukládám…" : "Export Excel"}</Button>
-        </div>
+        </div>}
       </div>
+
+      <Tabs value={taxpayer} onValueChange={(value) => {
+        if (value !== "fo" && value !== "po") return;
+        setTaxpayer(value); clearCalculation(); setError("");
+      }} className="mb-6">
+        <TabsList aria-label="Typ poplatníka" className="h-auto w-full sm:w-auto">
+          <TabsTrigger value="fo" disabled={exporting !== null}>OSVČ (fyzická osoba)</TabsTrigger>
+          <TabsTrigger value="po" disabled={exporting !== null}>S.r.o. (právnická osoba)</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       <div className="mb-8 flex flex-wrap items-end gap-3" aria-label="Období daně z příjmů">
         <div className="space-y-1.5">
@@ -195,7 +208,7 @@ function IncomeTaxPage() {
       </div>
       {!period.supported && <p role="alert" className="mb-6 text-sm text-destructive">Pro rok {year} zatím nejsou doplněné parametry. Pro výpočet a export vyberte rok 2026.</p>}
 
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      {taxpayer === "po" ? <CorporateTaxCalculator key={year} year={year} /> : <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <form className="space-y-6" onSubmit={submit}>
           <section className="space-y-4">
             <div>
@@ -244,9 +257,9 @@ function IncomeTaxPage() {
             </div>
           )}
         </section>
-      </div>
+      </div>}
       <div className="mt-10 border-t pt-5 text-xs leading-5 text-muted-foreground">
-        <p>Orientační výpočet pro fyzickou osobu za rok 2026. Používá skutečné výdaje, ne paušální; nezahrnuje převedení ztrát z minulých let, solidární zvláštní režimy, ZTP/P ani kontrolu všech podmínek odpočtů a slev.</p>
+        {taxpayer === "fo" ? <p>Orientační výpočet pro fyzickou osobu za rok 2026. Používá skutečné výdaje, ne paušální; nezahrnuje převedení ztrát z minulých let, solidární zvláštní režimy, ZTP/P ani kontrolu všech podmínek odpočtů a slev.</p> : <p>Orientační výpočet pro běžnou s.r.o. za kalendářní rok 2026. Odpočty a slevy zadávejte po ověření nároku a zákonných limitů. Zvláštní režimy a hospodářský rok nejsou zahrnuty. <a href="https://financnisprava.gov.cz/cs/dane/danovy-system-cr/popis-systemu" target="_blank" rel="noreferrer" className="underline">Sazby podle finanční správy</a>.</p>}
         <p className="mt-2">Nejde o oficiální formulář přiznání. Oficiální podání proveďte přes <a href="https://www.financnisprava.gov.cz/cs/dane/dan-z-prijmu" target="_blank" rel="noreferrer" className="underline">portál finanční správy</a> nebo datovou schránkou.</p>
       </div>
     </AppShell>

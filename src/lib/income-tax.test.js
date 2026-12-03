@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { calculateIncomeTax, incomeTaxExportName, incomeTaxPeriodInfo, shiftIncomeTaxYear } from "./income-tax";
+import { calculateCorporateTax, calculateIncomeTax, incomeTaxExportName, incomeTaxPeriodInfo, shiftIncomeTaxYear } from "./income-tax";
 
 const base = {
   businessRevenue: 0,
@@ -13,6 +13,41 @@ const base = {
   bonusEligible: false,
   paidAdvances: 0,
 };
+
+const corporate = { accountingProfit: 0, increasingAdjustments: 0, decreasingAdjustments: 0, deductions: 0, taxCredits: 0, paidAdvances: 0 };
+
+describe("Czech standard corporate income tax 2026", () => {
+  test("s.r.o. pays 21 percent, not the personal 15 percent or taxpayer credit", () => {
+    expect(calculateCorporateTax({ ...corporate, accountingProfit: 300000 })).toMatchObject({ taxBase: 300000, taxBeforeCredits: 63000, amountToPay: 63000 });
+    expect(calculateIncomeTax({ ...base, businessRevenue: 300000, taxpayerCredit: true }).amountToPay).toBe(14160);
+  });
+  test("tax base rounds down to whole thousands after adjustments and deductions", () => {
+    expect(calculateCorporateTax({ ...corporate, accountingProfit: 500999, increasingAdjustments: 30000, decreasingAdjustments: 10000, deductions: 20000 })).toMatchObject({ adjustedProfit: 520999, taxBase: 500000, taxBeforeCredits: 105000 });
+  });
+  test("loss is reported, never taxed or turned into a bonus", () => {
+    expect(calculateCorporateTax({ ...corporate, accountingProfit: -50000, paidAdvances: 10000 })).toMatchObject({ taxLoss: 50000, taxBase: 0, taxAfterCredits: 0, overpayment: 10000 });
+  });
+  test("deductions cannot exceed the positive base", () => {
+    expect(calculateCorporateTax({ ...corporate, accountingProfit: 10000, deductions: 20000 })).toMatchObject({ deductionsApplied: 10000, taxBase: 0 });
+  });
+  test("corporate credits cannot make tax negative", () => {
+    expect(calculateCorporateTax({ ...corporate, accountingProfit: 10000, taxCredits: 5000 })).toMatchObject({ taxCreditsApplied: 2100, taxAfterCredits: 0 });
+  });
+  test("advances reduce the balance and may yield overpayment", () => {
+    expect(calculateCorporateTax({ ...corporate, accountingProfit: 300000, taxCredits: 3000, paidAdvances: 65000 })).toMatchObject({ taxAfterCredits: 60000, balance: -5000, overpayment: 5000 });
+  });
+  test("nonfinite amounts and negative adjustments are rejected", () => {
+    expect(() => calculateCorporateTax({ ...corporate, accountingProfit: NaN })).toThrow();
+    for (const key of ["increasingAdjustments", "decreasingAdjustments", "deductions", "taxCredits", "paidAdvances"]) {
+      expect(() => calculateCorporateTax({ ...corporate, [key]: -1 })).toThrow();
+    }
+  });
+  test("corporate export names distinguish taxpayer type and preserve selected year", () => {
+    expect(incomeTaxExportName(2026, "pdf", "po")).toBe("dan-z-prijmu-po-2026.pdf");
+    expect(incomeTaxExportName(2026, "xlsx", "po")).toBe("dan-z-prijmu-po-2026.xlsx");
+    expect(() => incomeTaxExportName(2027, "pdf", "po")).toThrow();
+  });
+});
 
 describe("Czech annual personal income tax 2026", () => {
   test("300,000 business base with taxpayer credit leaves 14,160 to pay", () => {

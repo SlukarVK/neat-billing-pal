@@ -40,9 +40,9 @@ export function shiftIncomeTaxYear(year: number, delta: -1 | 1) {
   return next;
 }
 
-export function incomeTaxExportName(year: number, extension: "pdf" | "xlsx") {
+export function incomeTaxExportName(year: number, extension: "pdf" | "xlsx", taxpayer: "fo" | "po" = "fo") {
   if (!incomeTaxPeriodInfo(year).supported) throw new Error("Export daně z příjmů je dostupný pouze pro rok 2026.");
-  return `dan-z-prijmu-fo-${year}.${extension}`;
+  return `dan-z-prijmu-${taxpayer}-${year}.${extension}`;
 }
 
 export function calculateIncomeTax(input: IncomeTaxInput) {
@@ -107,3 +107,37 @@ export function calculateIncomeTax(input: IncomeTaxInput) {
 }
 
 export type IncomeTaxResult = ReturnType<typeof calculateIncomeTax>;
+
+// Standard Czech corporate income tax, not special investment/pension fund regimes.
+// Sources: Financial Administration's DPPO guide and Income Tax Act §21(1).
+export const CORPORATE_TAX_2026 = { rate: 0.21, roundingUnit: 1000 } as const;
+
+export type CorporateTaxInput = {
+  accountingProfit: number;
+  increasingAdjustments: number;
+  decreasingAdjustments: number;
+  deductions: number;
+  taxCredits: number;
+  paidAdvances: number;
+};
+
+export function calculateCorporateTax(input: CorporateTaxInput) {
+  if (!Number.isFinite(input.accountingProfit) ||
+    ![input.increasingAdjustments, input.decreasingAdjustments, input.deductions, input.taxCredits, input.paidAdvances]
+      .every((value) => Number.isFinite(value) && value >= 0)) {
+    throw new Error("Zadejte platné částky; záporný může být pouze výsledek hospodaření.");
+  }
+  const adjustedProfit = input.accountingProfit + input.increasingAdjustments - input.decreasingAdjustments;
+  const taxLoss = Math.max(0, -adjustedProfit);
+  const baseBeforeDeductions = Math.max(0, adjustedProfit);
+  const deductionsApplied = Math.min(input.deductions, baseBeforeDeductions);
+  const taxBase = Math.floor((baseBeforeDeductions - deductionsApplied) / CORPORATE_TAX_2026.roundingUnit) * CORPORATE_TAX_2026.roundingUnit;
+  const taxBeforeCredits = Math.round(taxBase * CORPORATE_TAX_2026.rate);
+  const taxCreditsApplied = Math.min(input.taxCredits, taxBeforeCredits);
+  const taxAfterCredits = taxBeforeCredits - taxCreditsApplied;
+  const balance = taxAfterCredits - input.paidAdvances;
+  return { adjustedProfit, taxLoss, baseBeforeDeductions, deductionsApplied, taxBase, taxBeforeCredits, taxCreditsApplied,
+    taxAfterCredits, paidAdvances: input.paidAdvances, balance, amountToPay: Math.max(0, balance), overpayment: Math.max(0, -balance) };
+}
+
+export type CorporateTaxResult = ReturnType<typeof calculateCorporateTax>;
