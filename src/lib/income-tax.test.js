@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { calculateCorporateTax, calculateIncomeTax, incomeTaxExportName, incomeTaxPeriodInfo, shiftIncomeTaxYear } from "./income-tax";
+import { calculateCorporateTax, calculateIncomeTax, incomeTaxExportName, incomeTaxPeriodInfo, shiftIncomeTaxYear, summarizeIncomeTaxInvoices } from "./income-tax";
 
 const base = {
   businessRevenue: 0,
@@ -107,6 +107,34 @@ describe("Czech annual personal income tax 2026", () => {
     expect(() => calculateIncomeTax({ ...base, businessRevenue: -1 })).toThrow("nezáporné");
     expect(() => calculateIncomeTax({ ...base, paidAdvances: Infinity })).toThrow();
     expect(() => calculateIncomeTax({ ...base, children: 1.5 })).toThrow("celé číslo");
+  });
+});
+
+describe("Invoice basis shared with the VAT return", () => {
+  test("annual revenue and expenses exclude VAT and the VAT balance stays separate", () => {
+    expect(summarizeIncomeTaxInvoices([
+      { subtotal: 10000, invoice_items: [{ quantity: 2, unit_price: 5000, vat_rate: 21 }] },
+      { subtotal: 1000, invoice_items: [{ quantity: 1, unit_price: 1000, vat_rate: 0 }] },
+    ], [
+      { subtotal: 2000, vat_rate: 21, vat_amount: 420 },
+      { subtotal: 1000, vat_rate: 12, vat_amount: 120 },
+    ])).toEqual({
+      issuedCount: 2,
+      receivedCount: 2,
+      businessRevenue: 11000,
+      businessExpenses: 3000,
+      outputVat: 2100,
+      inputVat: 540,
+      vatBalance: 1560,
+      vatToPay: 1560,
+      vatExcessDeduction: 0,
+    });
+  });
+
+  test("a larger deductible input VAT becomes an excess deduction, not negative income tax", () => {
+    expect(summarizeIncomeTaxInvoices([], [
+      { subtotal: 5000, vat_rate: 21, vat_amount: 1050 },
+    ])).toMatchObject({ businessRevenue: 0, businessExpenses: 5000, vatBalance: -1050, vatToPay: 0, vatExcessDeduction: 1050 });
   });
 });
 

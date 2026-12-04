@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { downloadElementAsPdf } from "@/lib/invoice-pdf";
 import { toast } from "sonner";
-import { createFileRoute } from "@tanstack/react-router";
-import { FileDown, Printer, RefreshCw } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { CircleDollarSign, FileDown, Printer, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
 import { useCompanyProfile } from "@/lib/company-profile";
 import { vatAccountSummary, vatPostingAccounts } from "@/lib/accounting-rules";
 import { formatCurrency, formatDate } from "@/lib/invoice-utils";
+import { isValidVatRange } from "@/lib/vat-period";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+type VatReturnSearch = { from?: string; to?: string };
+
 export const Route = createFileRoute("/priznani")({
+  validateSearch: (search: Record<string, unknown>): VatReturnSearch => {
+    const from = typeof search["from"] === "string" ? search["from"] : "";
+    const to = typeof search["to"] === "string" ? search["to"] : "";
+    return isValidVatRange(from, to) ? { from, to } : {};
+  },
   head: () => ({
     meta: [
       { title: "Přiznání k DPH — Accountrix" },
@@ -32,9 +40,11 @@ const zero: Vals = { b1: "0", v1: "0", b2: "0", v2: "0", b26: "0", b40: "0", v40
 const r2 = (n: number) => String(Math.round(n * 100) / 100);
 
 function ReturnPage() {
+  const search = Route.useSearch();
   const now = new Date();
-  const [from, setFrom] = useState(new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString("sv-SE"));
-  const [to, setTo] = useState(new Date(now.getFullYear(), now.getMonth(), 0).toLocaleDateString("sv-SE"));
+  const [from, setFrom] = useState(search.from ?? new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString("sv-SE"));
+  const [to, setTo] = useState(search.to ?? new Date(now.getFullYear(), now.getMonth(), 0).toLocaleDateString("sv-SE"));
+  const linkedYear = /^\d{4}-\d{2}-\d{2}$/.test(from) && Number(from.slice(0, 4)) >= 1 ? Number(from.slice(0, 4)) : null;
   const [v, setV] = useState<Vals>(zero);
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState(false);
@@ -148,6 +158,13 @@ function ReturnPage() {
               <RefreshCw className={`mr-1.5 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
               Načíst z faktur
             </Button>
+            {linkedYear !== null && (
+              <Button variant="outline" asChild>
+                <Link to="/dan-z-prijmu" search={{ year: linkedYear, taxpayer: "fo" }}>
+                  <CircleDollarSign className="mr-1.5 h-4 w-4" /> Daň z příjmů FO {linkedYear}
+                </Link>
+              </Button>
+            )}
           </div>
           <table className="w-full text-sm">
             <thead className="text-left text-muted-foreground">

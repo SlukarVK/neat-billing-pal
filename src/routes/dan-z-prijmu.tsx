@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { Calculator, ChevronLeft, ChevronRight, FileDown, FileSpreadsheet, Landmark } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Calculator, ChevronLeft, ChevronRight, FileDown, FileSpreadsheet, FileText, Landmark, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,11 +11,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CorporateTaxCalculator } from "@/components/corporate-tax-calculator";
-import { calculateIncomeTax, INCOME_TAX_2026, incomeTaxExportName, incomeTaxPeriodInfo, shiftIncomeTaxYear, type IncomeTaxInput, type IncomeTaxResult } from "@/lib/income-tax";
+import { calculateIncomeTax, INCOME_TAX_2026, incomeTaxExportName, incomeTaxPeriodInfo, shiftIncomeTaxYear, summarizeIncomeTaxInvoices, type IncomeTaxInput, type IncomeTaxInvoiceSummary, type IncomeTaxResult } from "@/lib/income-tax";
 import { downloadElementAsPdf } from "@/lib/invoice-pdf";
 import { formatCurrency, formatDate } from "@/lib/invoice-utils";
 
+type IncomeTaxSearch = { year?: number; taxpayer?: "fo" | "po" };
+
 export const Route = createFileRoute("/dan-z-prijmu")({
+  validateSearch: (search: Record<string, unknown>): IncomeTaxSearch => {
+    const year = Number(search["year"]);
+    const taxpayer = search["taxpayer"];
+    return {
+      ...(Number.isInteger(year) && year >= 1 && year <= 9999 ? { year } : {}),
+      ...(taxpayer === "fo" || taxpayer === "po" ? { taxpayer } : {}),
+    };
+  },
   head: () => ({
     meta: [
       { title: "Daň z příjmů OSVČ a s.r.o. 2026 — Accountrix" },
@@ -50,17 +61,21 @@ const initialValues: FormValues = {
   paidAdvances: "0",
 };
 
-type SubmittedCalculation = { year: number; input: IncomeTaxInput; result: IncomeTaxResult };
+type SubmittedCalculation = { year: number; input: IncomeTaxInput; result: IncomeTaxResult; invoiceSummary: IncomeTaxInvoiceSummary | null };
 
 function IncomeTaxPage() {
-  const [taxpayer, setTaxpayer] = useState<"fo" | "po">("fo");
-  const [year, setYear] = useState(2026);
+  const search = Route.useSearch();
+  const [taxpayer, setTaxpayer] = useState<"fo" | "po">(search.taxpayer ?? "fo");
+  const [year, setYear] = useState(search.year ?? 2026);
   const [values, setValues] = useState<FormValues>(initialValues);
   const [taxpayerCredit, setTaxpayerCredit] = useState(true);
   const [bonusEligible, setBonusEligible] = useState(false);
   const [calculation, setCalculation] = useState<SubmittedCalculation | null>(null);
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
+  const [invoiceSummary, setInvoiceSummary] = useState<IncomeTaxInvoiceSummary | null>(null);
+  const [invoiceLoading, setInvoiceLoading] = useState(false);
+  const [invoiceError, setInvoiceError] = useState("");
   const reportRef = useRef<HTMLElement>(null);
   const period = incomeTaxPeriodInfo(year);
 
@@ -72,7 +87,36 @@ function IncomeTaxPage() {
   const changeYear = (nextYear: number) => {
     setYear(nextYear);
     clearCalculation();
+    setInvoiceSummary(null);
+    setInvoiceError("");
     setError("");
+  };
+
+  const loadInvoiceBasis = async () => {
+    setInvoiceLoading(true);
+    setInvoiceError("");
+    clearCalculation();
+    try {
+      const [issued, received] = await Promise.all([
+        supabase.from("invoices").select("subtotal, invoice_items(quantity, unit_price, vat_rate)").gte("taxable_date", period.from).lte("taxable_date", period.to).order("taxable_date"),
+        supabase.from("received_invoices").select("subtotal, vat_rate, vat_amount").gte("taxable_date", period.from).lte("taxable_date", period.to).order("taxable_date"),
+      ]);
+      if (issued.error) throw issued.error;
+      if (received.error) throw received.error;
+      const summary = summarizeIncomeTaxInvoices(issued.data ?? [], received.data ?? []);
+      setInvoiceSummary(summary);
+      setValues((current) => ({
+        ...current,
+        businessRevenue: String(summary.businessRevenue),
+        businessExpenses: String(summary.businessExpenses),
+      }));
+      toast.success(`Načteno ${summary.issuedCount} vydaných a ${summary.receivedCount} přijatých faktur za rok ${year}.`);
+    } catch (cause) {
+      setInvoiceSummary(null);
+      setInvoiceError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : "Faktury a výsledek DPH se nepodařilo načíst.");
+    } finally {
+      setInvoiceLoading(false);
+    }
   };
 
   const submit = (event: FormEvent) => {
@@ -91,7 +135,12 @@ function IncomeTaxPage() {
         bonusEligible,
         paidAdvances: Number(values.paidAdvances),
       };
-      setCalculation({ year, input, result: calculateIncomeTax(input) });
+      const linkedInvoiceSummary = invoiceSummary &&
+        input.businessRevenue === invoiceSummary.businessRevenue &&
+        input.businessExpenses === invoiceSummary.businessExpenses
+        ? invoiceSummary
+        : null;
+      setCalculation({ year, input, result: calculateIncomeTax(input), invoiceSummary: linkedInvoiceSummary });
       setError("");
     } catch (cause) {
       setCalculation(null);
@@ -99,7 +148,7 @@ function IncomeTaxPage() {
     }
   };
 
-  const exportDisabled = !calculation || exporting !== null;
+  const exportDisabled = !calculation || exporting !== null || invoiceLoading;
   const exportPdf = async () => {
     if (!reportRef.current || !calculation || exportDisabled) return;
     setExporting("pdf");
@@ -138,6 +187,15 @@ function IncomeTaxPage() {
         ["Počet uplatňovaných dětí", input.children],
         ["Nárok na daňový bonus", input.bonusEligible ? "Ano" : "Ne"],
         ["Zaplacené zálohy a sražená daň (Kč)", input.paidAdvances],
+        ...(current.invoiceSummary ? [
+          [],
+          ["Propojení s přiznáním DPH", "Hodnota"],
+          ["Vydané faktury (počet)", current.invoiceSummary.issuedCount],
+          ["Přijaté faktury (počet)", current.invoiceSummary.receivedCount],
+          ["DPH na výstupu (Kč)", current.invoiceSummary.outputVat],
+          ["Odpočet DPH (Kč)", current.invoiceSummary.inputVat],
+          [current.invoiceSummary.vatBalance >= 0 ? "Vlastní daňová povinnost DPH (Kč)" : "Nadměrný odpočet DPH (Kč)", Math.abs(current.invoiceSummary.vatBalance)],
+        ] : []),
         [],
         ["Výpočet", "Částka (Kč)"],
         ["Dílčí základ ze samostatné činnosti", result.businessBase],
@@ -187,26 +245,64 @@ function IncomeTaxPage() {
         setTaxpayer(value); clearCalculation(); setError("");
       }} className="mb-6">
         <TabsList aria-label="Typ poplatníka" className="h-auto w-full sm:w-auto">
-          <TabsTrigger value="fo" disabled={exporting !== null}>OSVČ (fyzická osoba)</TabsTrigger>
-          <TabsTrigger value="po" disabled={exporting !== null}>S.r.o. (právnická osoba)</TabsTrigger>
+          <TabsTrigger value="fo" disabled={exporting !== null || invoiceLoading}>OSVČ (fyzická osoba)</TabsTrigger>
+          <TabsTrigger value="po" disabled={exporting !== null || invoiceLoading}>S.r.o. (právnická osoba)</TabsTrigger>
         </TabsList>
       </Tabs>
 
       <div className="mb-8 flex flex-wrap items-end gap-3" aria-label="Období daně z příjmů">
         <div className="space-y-1.5">
           <Label htmlFor="income-tax-year">Zdaňovací rok</Label>
-          <Input id="income-tax-year" className="w-28" type="number" min={1} max={9999} value={year} disabled={exporting !== null} onChange={(event) => {
+          <Input id="income-tax-year" className="w-28" type="number" min={1} max={9999} value={year} disabled={exporting !== null || invoiceLoading} onChange={(event) => {
             const next = Number(event.target.value);
             if (Number.isInteger(next) && next >= 1 && next <= 9999) changeYear(next);
           }} />
         </div>
         <div className="flex gap-1">
-          <Button variant="outline" size="icon" aria-label="Předchozí rok" title="Předchozí rok" disabled={exporting !== null || year === 1} onClick={() => changeYear(shiftIncomeTaxYear(year, -1))}><ChevronLeft /></Button>
-          <Button variant="outline" size="icon" aria-label="Následující rok" title="Následující rok" disabled={exporting !== null || year === 9999} onClick={() => changeYear(shiftIncomeTaxYear(year, 1))}><ChevronRight /></Button>
+          <Button variant="outline" size="icon" aria-label="Předchozí rok" title="Předchozí rok" disabled={exporting !== null || invoiceLoading || year === 1} onClick={() => changeYear(shiftIncomeTaxYear(year, -1))}><ChevronLeft /></Button>
+          <Button variant="outline" size="icon" aria-label="Následující rok" title="Následující rok" disabled={exporting !== null || invoiceLoading || year === 9999} onClick={() => changeYear(shiftIncomeTaxYear(year, 1))}><ChevronRight /></Button>
         </div>
         <p className="pb-2 text-sm text-muted-foreground">{formatDate(period.from)} – {formatDate(period.to)}</p>
       </div>
       {!period.supported && <p role="alert" className="mb-6 text-sm text-destructive">Pro rok {year} zatím nejsou doplněné parametry. Pro výpočet a export vyberte rok 2026.</p>}
+
+      {taxpayer === "fo" && (
+        <Card className="mb-8 shadow-card">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg"><FileText className="h-5 w-5 text-primary" />Podklady z faktur a DPH</CardTitle>
+            <CardDescription>Stejné faktury a kalendářní období {formatDate(period.from)} – {formatDate(period.to)} jako v přiznání DPH.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={loadInvoiceBasis} disabled={!period.supported || invoiceLoading || exporting !== null}>
+                <RefreshCw className={invoiceLoading ? "animate-spin" : ""} />
+                {invoiceLoading ? "Načítám faktury…" : "Načíst faktury a DPH"}
+              </Button>
+              <Button variant="outline" asChild>
+                <Link to="/priznani" search={{ from: period.from, to: period.to }}>
+                  <FileText />Otevřít přiznání DPH za rok {year}
+                </Link>
+              </Button>
+            </div>
+            {invoiceSummary ? (
+              <div className="mt-5 border-t pt-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div><p className="text-sm text-muted-foreground">Příjmy z {invoiceSummary.issuedCount} vydaných faktur (bez DPH)</p><p className="mt-1 text-xl font-semibold tabular-nums">{formatCurrency(invoiceSummary.businessRevenue)}</p></div>
+                  <div><p className="text-sm text-muted-foreground">Výdaje z {invoiceSummary.receivedCount} přijatých faktur (bez DPH)</p><p className="mt-1 text-xl font-semibold tabular-nums">{formatCurrency(invoiceSummary.businessExpenses)}</p></div>
+                </div>
+                <div className="mt-4 rounded-md bg-muted p-4 text-sm">
+                  <p>DPH na výstupu {formatCurrency(invoiceSummary.outputVat)} · odpočet {formatCurrency(invoiceSummary.inputVat)}</p>
+                  <p data-testid="income-tax-vat-result" className="mt-1 font-medium">{invoiceSummary.vatBalance >= 0 ? "Očekávaná vlastní daňová povinnost" : "Očekávaný nadměrný odpočet"}: <span className="text-primary">{formatCurrency(Math.abs(invoiceSummary.vatBalance))}</span></p>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-muted-foreground">Příjmy a výdaje byly předvyplněny bez DPH. Daňovou uznatelnost výdajů a nárok na odpočet DPH před výpočtem zkontrolujte; výsledek DPH se do daně z příjmů nezapočítává.</p>
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-muted-foreground">Načtením předvyplníte pouze roční příjmy a skutečné výdaje. Ostatní údaje můžete doplnit ručně.</p>
+            )}
+            {invoiceError && <p role="alert" className="mt-4 text-sm text-destructive">{invoiceError}</p>}
+          </CardContent>
+        </Card>
+      )}
 
       {taxpayer === "po" ? <CorporateTaxCalculator key={year} year={year} /> : <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <form className="space-y-6" onSubmit={submit}>
@@ -244,7 +340,7 @@ function IncomeTaxPage() {
             <h2 className="text-lg font-semibold">Zaplacené zálohy</h2>
             <MoneyField id="paid-advances" label="Zálohy na daň a daň sražená zaměstnavatelem (Kč)" value={values.paidAdvances} onChange={(value) => updateValue("paidAdvances", value)} />
           </section>
-          <Button type="submit" disabled={!period.supported}><Calculator />Vypočítat daň</Button>
+          <Button type="submit" disabled={!period.supported || invoiceLoading}><Calculator />Vypočítat daň</Button>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </form>
 
@@ -302,6 +398,14 @@ function TaxReport({ calculation }: { calculation: SubmittedCalculation }) {
         <div><span className="text-muted-foreground">Uplatňované děti: </span><strong>{input.children}</strong></div>
         <div><span className="text-muted-foreground">Nárok na bonus: </span><strong>{input.bonusEligible ? "potvrzen" : "neuplatněn"}</strong></div>
       </div>
+      {calculation.invoiceSummary && (
+        <div className="mt-6 border-t pt-4 text-sm">
+          <h3 className="font-semibold">Propojení s přiznáním DPH</h3>
+          <p className="mt-2 text-muted-foreground">Základ příjmů a výdajů pochází z {calculation.invoiceSummary.issuedCount} vydaných a {calculation.invoiceSummary.receivedCount} přijatých faktur za stejné období.</p>
+          <p className="mt-2">DPH na výstupu {formatCurrency(calculation.invoiceSummary.outputVat)} · odpočet {formatCurrency(calculation.invoiceSummary.inputVat)}</p>
+          <p className="mt-1 font-medium">{calculation.invoiceSummary.vatBalance >= 0 ? "Vlastní daňová povinnost DPH" : "Nadměrný odpočet DPH"}: {formatCurrency(Math.abs(calculation.invoiceSummary.vatBalance))}</p>
+        </div>
+      )}
       {result.businessLoss > 0 && <p className="mt-5 border-t pt-4 text-sm text-muted-foreground">Vykázaná ztráta ze samostatné činnosti: {formatCurrency(result.businessLoss)}. Její případný odpočet v dalších letech tento výpočet neřeší.</p>}
       <p className="mt-6 border-t pt-4 text-xs leading-5 text-muted-foreground">Orientační podklad pro daň z příjmů fyzických osob za rok 2026. Nejde o oficiální daňové přiznání.</p>
     </>

@@ -108,6 +108,61 @@ export function calculateIncomeTax(input: IncomeTaxInput) {
 
 export type IncomeTaxResult = ReturnType<typeof calculateIncomeTax>;
 
+export type IssuedInvoiceTaxBasis = {
+  subtotal: number;
+  invoice_items: { quantity: number; unit_price: number; vat_rate: number }[];
+};
+
+export type ReceivedInvoiceTaxBasis = {
+  subtotal: number;
+  vat_rate: number;
+  vat_amount: number;
+};
+
+const roundTaxAmount = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+/** Shared annual invoice basis: income and expenses exclude VAT; VAT remains a separate liability. */
+export function summarizeIncomeTaxInvoices(
+  issued: IssuedInvoiceTaxBasis[],
+  received: ReceivedInvoiceTaxBasis[],
+) {
+  const items = issued.flatMap((invoice) => invoice.invoice_items);
+  const amounts = [
+    ...issued.map((invoice) => Number(invoice.subtotal)),
+    ...received.flatMap((invoice) => [Number(invoice.subtotal), Number(invoice.vat_amount)]),
+    ...items.flatMap((item) => [Number(item.quantity), Number(item.unit_price)]),
+  ];
+  if (!amounts.every((value) => Number.isFinite(value) && value >= 0)) {
+    throw new Error("Faktury obsahují neplatnou nebo zápornou částku.");
+  }
+
+  const outputVat = roundTaxAmount(items.reduce((sum, item) => {
+    const rate = Number(item.vat_rate);
+    return rate === 21 || rate === 12
+      ? sum + Number(item.quantity) * Number(item.unit_price) * rate / 100
+      : sum;
+  }, 0));
+  const inputVat = roundTaxAmount(received.reduce((sum, invoice) => {
+    const rate = Number(invoice.vat_rate);
+    return rate === 21 || rate === 12 ? sum + Number(invoice.vat_amount) : sum;
+  }, 0));
+  const vatBalance = roundTaxAmount(outputVat - inputVat);
+
+  return {
+    issuedCount: issued.length,
+    receivedCount: received.length,
+    businessRevenue: roundTaxAmount(issued.reduce((sum, invoice) => sum + Number(invoice.subtotal), 0)),
+    businessExpenses: roundTaxAmount(received.reduce((sum, invoice) => sum + Number(invoice.subtotal), 0)),
+    outputVat,
+    inputVat,
+    vatBalance,
+    vatToPay: Math.max(0, vatBalance),
+    vatExcessDeduction: Math.max(0, -vatBalance),
+  };
+}
+
+export type IncomeTaxInvoiceSummary = ReturnType<typeof summarizeIncomeTaxInvoices>;
+
 // Standard Czech corporate income tax, not special investment/pension fund regimes.
 // Sources: Financial Administration's DPPO guide and Income Tax Act §21(1).
 export const CORPORATE_TAX_2026 = { rate: 0.21, roundingUnit: 1000 } as const;
