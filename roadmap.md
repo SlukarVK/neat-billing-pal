@@ -18,3 +18,4 @@
 - [x] Roční výpočet daně z příjmů OSVČ s výběrem roku a exportem PDF/Excel
 - [x] Rozšířit daň z příjmů o s.r.o.; ověřit oba výpočty a exporty
 - [x] Daň z příjmů FO: propojit rok, faktury a výsledek DPH s přiznáním DPH; ověřit exporty a přenos dat
+- [x] DPH: přehled příjmů a výdajů z faktur včetně exportu; DPH ponechat jako výstup minus odpočet

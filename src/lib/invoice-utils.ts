@@ -52,6 +52,33 @@ export function calcItemTotals(
   return { subtotal, vat, total: subtotal + vat };
 }
 
+/** Přehled dokladů za stejné období; rozdíl bez DPH není účetní čistý zisk. */
+export function summarizeInvoiceIncomeExpenses(
+  invoices: { invoice_items?: { quantity: number; unit_price: number; vat_rate: number }[] | null }[],
+  receivedInvoices: { subtotal: number; vat_amount: number; total: number }[],
+) {
+  let incomeBase = 0;
+  let incomeVat = 0;
+  for (const invoice of invoices) {
+    const totals = calcItemTotals(invoice.invoice_items ?? []);
+    incomeBase += totals.subtotal;
+    incomeVat += totals.vat;
+  }
+  const expenseBase = receivedInvoices.reduce((sum, invoice) => sum + Number(invoice.subtotal), 0);
+  const expenseVat = receivedInvoices.reduce((sum, invoice) => sum + Number(invoice.vat_amount), 0);
+  const expenseTotal = receivedInvoices.reduce((sum, invoice) => sum + Number(invoice.total), 0);
+  return {
+    incomeBase,
+    incomeVat,
+    incomeTotal: incomeBase + incomeVat,
+    expenseBase,
+    expenseVat,
+    expenseTotal,
+    difference: incomeBase - expenseBase,
+    vatBalance: incomeVat - expenseVat,
+  };
+}
+
 /* ---------- CSV ---------- */
 
 export const CSV_COLUMNS = [

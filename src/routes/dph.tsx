@@ -8,7 +8,7 @@ import { AppShell } from "@/components/app-shell";
 import { VatPeriodControls, VAT_MONTHS } from "@/components/vat-period-controls";
 import { useAccountNames, accountLabel } from "@/lib/accounting";
 import { vatAccountSummary } from "@/lib/accounting-rules";
-import { formatCurrency, formatDate } from "@/lib/invoice-utils";
+import { formatCurrency, formatDate, summarizeInvoiceIncomeExpenses } from "@/lib/invoice-utils";
 import { calendarPeriod, isValidVatRange, vatExportName } from "@/lib/vat-period";
 import { downloadElementAsPdf } from "@/lib/invoice-pdf";
 import { Button } from "@/components/ui/button";
@@ -18,9 +18,9 @@ export const Route = createFileRoute("/dph")({
   head: () => ({
     meta: [
       { title: "Vyúčtování DPH — Accountrix" },
-      { name: "description", content: "Měsíční a čtvrtletní DPH podle sazeb a účtů s exportem do PDF a Excelu." },
+      { name: "description", content: "Měsíční a čtvrtletní DPH s přehledem příjmů a výdajů z faktur a exportem do PDF a Excelu." },
       { property: "og:title", content: "Vyúčtování DPH — Accountrix" },
-      { property: "og:description", content: "Měsíční a čtvrtletní vyúčtování DPH s exportem do PDF a Excelu." },
+      { property: "og:description", content: "Měsíční a čtvrtletní vyúčtování DPH, příjmů a výdajů s exportem do PDF a Excelu." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -46,7 +46,7 @@ function VatPage() {
       let invQ = supabase
         .from("invoices")
         .select("id, status, total, vat_account, invoice_items(quantity, unit_price, vat_rate)");
-      let recQ = supabase.from("received_invoices").select("subtotal, vat_rate, vat_amount, expense_account, vat_account");
+      let recQ = supabase.from("received_invoices").select("subtotal, vat_rate, vat_amount, total, expense_account, vat_account");
       let entQ = supabase.from("accounting_entries").select("account, direction, amount, entry_date");
       if (from) {
         invQ = invQ.gte("taxable_date", from);
@@ -87,6 +87,11 @@ function VatPage() {
     const inVat = inp.v21 + inp.v12;
     return { out, inp, outVat, inVat, result: outVat - inVat };
   }, [data]);
+
+  const incomeExpenses = useMemo(
+    () => summarizeInvoiceIncomeExpenses(data?.invoices ?? [], data?.received ?? []),
+    [data],
+  );
 
   const byRate = useMemo(() => {
     const m = new Map<number, { base: number; vat: number }>();
@@ -157,6 +162,8 @@ function VatPage() {
         ["Accountrix — Vyúčtování DPH"], ["Období", periodLabel], ["Od", from], ["Do", to],
       ];
       const summary = XLSX.utils.aoa_to_sheet([...metadata, [], ["Ukazatel", "Částka (CZK)"],
+        ["Příjmy z vydaných faktur bez DPH", incomeExpenses.incomeBase], ["Výdaje z přijatých faktur bez DPH", incomeExpenses.expenseBase],
+        ["Rozdíl příjmů a výdajů bez DPH (ne čistý zisk)", incomeExpenses.difference],
         ["Daň na výstupu", ret.outVat], ["Odpočet daně", ret.inVat], ["Výsledek (výstup − odpočet)", ret.result],
         ["DPH k zaplacení — účty 343 a 341", vatToPay], ["Přijde od klientů — účet 311", toReceive], ["Již přijato — účet 221", received],
       ]);
@@ -166,6 +173,12 @@ function VatPage() {
         sheet["!cols"] = [{ wch: 12 }, { wch: 60 }, { wch: 30 }, { wch: 20 }, { wch: 20 }];
         XLSX.utils.book_append_sheet(wb, sheet, name);
       };
+      addSheet("Příjmy a výdaje", [
+        ["Ukazatel", "Bez DPH (CZK)", "DPH (CZK)", "Celkem včetně DPH (CZK)"],
+        ["Příjmy — vydané faktury", incomeExpenses.incomeBase, incomeExpenses.incomeVat, incomeExpenses.incomeTotal],
+        ["Výdaje — přijaté faktury", incomeExpenses.expenseBase, incomeExpenses.expenseVat, incomeExpenses.expenseTotal],
+        ["Rozdíl příjmů a výdajů (ne čistý zisk)", incomeExpenses.difference, "", ""],
+      ]);
       addSheet("Přiznání DPH", [["Řádek", "Popis", "Účty základu / DPH", "Základ (CZK)", "Daň (CZK)"], ...returnLines.map((line) => [line.r, line.d, line.accounts ?? "", line.b ?? "", line.v ?? ""])]);
       addSheet("DPH podle sazeb", [["Sazba (%)", "Základ (CZK)", "DPH (CZK)", "Celkem (CZK)"], ...byRate.map(([rate, value]) => [rate, value.base, value.vat, value.base + value.vat]), ["Celkem", totalBase, totalVat, totalBase + totalVat]]);
       addSheet("Zůstatky účtů", [["Účet", "Název", "Má dáti (CZK)", "Dal (CZK)", "Zůstatek (CZK)"], ...accounts.map(([account, value]) => [account, accountNames[account] ?? account, value.md, value.d, value.md - value.d])]);
@@ -206,6 +219,50 @@ function VatPage() {
             <Stat label="Přijde od klientů" value={formatCurrency(toReceive)} hint="Nezaplacené faktury (311)" />
             <Stat label="Již přijato" value={formatCurrency(received)} hint="Úhrady na účet 221" />
           </div>
+
+          <Card className="mb-6 shadow-card">
+            <CardHeader>
+              <CardTitle className="text-lg">Přehled příjmů a výdajů z faktur</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Vydané a přijaté faktury za stejné období, vždy podle data zdanitelného plnění.
+              </p>
+            </CardHeader>
+            <CardContent className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-muted-foreground">
+                  <tr className="border-b">
+                    <th className="py-2 pr-3">Ukazatel</th>
+                    <th className="py-2 pr-3 text-right">Bez DPH</th>
+                    <th className="py-2 pr-3 text-right">DPH</th>
+                    <th className="py-2 text-right">Celkem včetně DPH</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-b">
+                    <td className="py-2 pr-3 font-medium">Příjmy — vydané faktury</td>
+                    <td className="py-2 pr-3 text-right whitespace-nowrap">{formatCurrency(incomeExpenses.incomeBase)}</td>
+                    <td className="py-2 pr-3 text-right whitespace-nowrap">{formatCurrency(incomeExpenses.incomeVat)}</td>
+                    <td className="py-2 text-right whitespace-nowrap">{formatCurrency(incomeExpenses.incomeTotal)}</td>
+                  </tr>
+                  <tr className="border-b">
+                    <td className="py-2 pr-3 font-medium">Výdaje — přijaté faktury</td>
+                    <td className="py-2 pr-3 text-right whitespace-nowrap">{formatCurrency(incomeExpenses.expenseBase)}</td>
+                    <td className="py-2 pr-3 text-right whitespace-nowrap">{formatCurrency(incomeExpenses.expenseVat)}</td>
+                    <td className="py-2 text-right whitespace-nowrap">{formatCurrency(incomeExpenses.expenseTotal)}</td>
+                  </tr>
+                  <tr className="font-semibold">
+                    <td className="pt-3 pr-3">Rozdíl příjmů a výdajů bez DPH</td>
+                    <td className="pt-3 pr-3 text-right whitespace-nowrap">{formatCurrency(incomeExpenses.difference)}</td>
+                    <td className="pt-3 pr-3 text-right">—</td>
+                    <td className="pt-3 text-right">—</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p className="mt-4 text-xs text-muted-foreground">
+                Rozdíl není účetní čistý zisk. DPH se počítá jako daň na výstupu minus odpočet z přijatých faktur, nikoli z tohoto rozdílu.
+              </p>
+            </CardContent>
+          </Card>
 
           <Card className="mb-6 shadow-card">
             <CardHeader>
