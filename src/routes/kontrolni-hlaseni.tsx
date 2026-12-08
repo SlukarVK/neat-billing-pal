@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useVatReport } from "@/lib/use-vat-report";
+import type { ReportRange } from "@/lib/vat-report-state";
 
 export const Route = createFileRoute("/kontrolni-hlaseni")({
   head: () => ({
@@ -30,33 +32,39 @@ export const Route = createFileRoute("/kontrolni-hlaseni")({
 const LIMIT = 10000;
 type Row = { number: string; partner: string; dic: string | null; date: string; rate: number; base: number; vat: number; total: number; vat_account: string; expense_account?: string };
 
-function KhPage() {
-  const now = new Date();
-  const [from, setFrom] = useState(new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString("sv-SE"));
-  const [to, setTo] = useState(new Date(now.getFullYear(), now.getMonth(), 0).toLocaleDateString("sv-SE"));
-  const [data, setData] = useState<{ a4: Row[]; a5: Row[]; b2: Row[]; b3: Row[] } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const { data: profile } = useCompanyProfile();
-
-  const generate = async () => {
-    setBusy(true);
+async function loadStatement({ from, to }: ReportRange) {
     const [inv, rec] = await Promise.all([
       supabase.from("invoices").select("invoice_number, client_name, client_dic, taxable_date, vat_rate, subtotal, vat_amount, total, vat_account").gte("taxable_date", from).lte("taxable_date", to).order("taxable_date"),
       supabase.from("received_invoices").select("invoice_number, supplier_name, supplier_dic, taxable_date, vat_rate, subtotal, vat_amount, total, expense_account, vat_account").gte("taxable_date", from).lte("taxable_date", to).order("taxable_date"),
     ]);
-    setBusy(false);
-    if (inv.error || rec.error) { toast.error("Faktury se nepodařilo načíst."); return; }
+    if (inv.error || rec.error || inv.data === null || rec.data === null) throw new Error("Invoice read failed");
     const iss: Row[] = (inv.data ?? []).filter((i) => Number(i.vat_amount) !== 0).map((i) => ({ number: i.invoice_number, partner: i.client_name, dic: i.client_dic, date: i.taxable_date, rate: Number(i.vat_rate), base: Number(i.subtotal), vat: Number(i.vat_amount), total: Number(i.total), vat_account: i.vat_account }));
     const rc: Row[] = (rec.data ?? []).filter((i) => Number(i.vat_amount) !== 0).map((i) => ({ number: i.invoice_number, partner: i.supplier_name, dic: i.supplier_dic, date: i.taxable_date, rate: Number(i.vat_rate), base: Number(i.subtotal), vat: Number(i.vat_amount), total: Number(i.total), expense_account: i.expense_account, vat_account: i.vat_account }));
     const big = (r: Row) => r.total > LIMIT && !!r.dic;
-    setData({ a4: iss.filter(big), a5: iss.filter((r) => !big(r)), b2: rc.filter(big), b3: rc.filter((r) => !big(r)) });
+    return { a4: iss.filter(big), a5: iss.filter((r) => !big(r)), b2: rc.filter(big), b3: rc.filter((r) => !big(r)) };
+}
+
+function KhPage() {
+  const now = new Date();
+  const [from, setFrom] = useState(new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString("sv-SE"));
+  const [to, setTo] = useState(new Date(now.getFullYear(), now.getMonth(), 0).toLocaleDateString("sv-SE"));
+  const report = useVatReport(from, to, loadStatement);
+  const { data, loading: busy, ready, error } = report;
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const { data: profile } = useCompanyProfile();
+  const changePeriod = (bound: "from" | "to", value: string) => {
+    report.invalidate();
+    if (bound === "from") setFrom(value); else setTo(value);
   };
+  const generate = () => { if (!busy && !pdfBusy) void report.reload(); };
 
   const savePdf = async () => {
-    if (!ref.current) return;
+    if (!ref.current || !ready || busy || pdfBusy) return;
+    setPdfBusy(true);
     try { await downloadElementAsPdf(ref.current, `kontrolni-hlaseni-${from}-${to}.pdf`); toast.success("Uloženo jako PDF."); }
     catch { toast.error("PDF se nepodařilo vytvořit."); }
+    finally { setPdfBusy(false); }
   };
 
   return (
@@ -67,13 +75,14 @@ function KhPage() {
       </div>
       <Card className="mb-6 shadow-card print:hidden">
         <CardContent className="flex flex-wrap items-end gap-3 p-4">
-          <div className="space-y-1.5"><Label>Od</Label><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-          <div className="space-y-1.5"><Label>Do</Label><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-          <Button onClick={generate} disabled={busy}>{busy ? "Načítám…" : "Vygenerovat hlášení"}</Button>
+          <div className="space-y-1.5"><Label htmlFor="statement-from">Od</Label><Input id="statement-from" type="date" value={from} disabled={pdfBusy} onChange={(e) => changePeriod("from", e.target.value)} /></div>
+          <div className="space-y-1.5"><Label htmlFor="statement-to">Do</Label><Input id="statement-to" type="date" value={to} disabled={pdfBusy} onChange={(e) => changePeriod("to", e.target.value)} /></div>
+          <Button onClick={generate} disabled={busy || pdfBusy}>{busy ? "Načítám…" : "Vygenerovat hlášení"}</Button>
         </CardContent>
       </Card>
 
-      {data && (
+      {error && <p role="alert" className="mb-6 text-destructive print:hidden">{error}</p>}
+      {ready && data && (
         <Card className="print-area shadow-card">
           <CardContent className="p-0">
             <div ref={ref} className="space-y-5 bg-card p-8">
@@ -85,8 +94,8 @@ function KhPage() {
                   <p className="text-sm">DIČ: {profile?.dic || "—"} · IČO: {profile?.ico || "—"}</p>
                 </div>
                 <div className="flex gap-2 print:hidden" data-html2canvas-ignore>
-                  <Button size="sm" onClick={savePdf}><FileDown className="mr-1.5 h-4 w-4" />Uložit PDF</Button>
-                  <Button size="sm" variant="outline" onClick={() => window.print()}><Printer className="mr-1.5 h-4 w-4" />Tisk</Button>
+                  <Button size="sm" disabled={!ready || busy || pdfBusy} onClick={savePdf}><FileDown className="mr-1.5 h-4 w-4" />Uložit PDF</Button>
+                  <Button size="sm" variant="outline" disabled={!ready || busy || pdfBusy} onClick={() => { if (ready && !busy && !pdfBusy) window.print(); }}><Printer className="mr-1.5 h-4 w-4" />Tisk</Button>
                 </div>
               </div>
               <Section title="A.4 – Vydané faktury nad 10 000 Kč (odběratel s DIČ)" rows={data.a4} partner="Odběratel" detail />

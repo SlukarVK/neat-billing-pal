@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { downloadElementAsPdf } from "@/lib/invoice-pdf";
 import { toast } from "sonner";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -9,6 +9,8 @@ import { useCompanyProfile } from "@/lib/company-profile";
 import { vatAccountSummary, vatPostingAccounts } from "@/lib/accounting-rules";
 import { formatCurrency, formatDate } from "@/lib/invoice-utils";
 import { isValidVatRange } from "@/lib/vat-period";
+import { useVatReport } from "@/lib/use-vat-report";
+import type { ReportRange } from "@/lib/vat-report-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -36,8 +38,31 @@ export const Route = createFileRoute("/priznani")({
 });
 
 type Vals = { b1: string; v1: string; b2: string; v2: string; b26: string; b40: string; v40: string; b41: string; v41: string };
-const zero: Vals = { b1: "0", v1: "0", b2: "0", v2: "0", b26: "0", b40: "0", v40: "0", b41: "0", v41: "0" };
+const blank: Vals = { b1: "", v1: "", b2: "", v2: "", b26: "", b40: "", v40: "", b41: "", v41: "" };
 const r2 = (n: number) => String(Math.round(n * 100) / 100);
+
+async function loadReturn({ from, to }: ReportRange) {
+  const [inv, rec] = await Promise.all([
+    supabase.from("invoices").select("invoice_number, client_name, taxable_date, subtotal, vat_amount, total, vat_account, invoice_items(quantity, unit_price, vat_rate)").gte("taxable_date", from).lte("taxable_date", to).order("taxable_date"),
+    supabase.from("received_invoices").select("invoice_number, supplier_name, taxable_date, subtotal, vat_amount, total, expense_account, vat_account, vat_rate").gte("taxable_date", from).lte("taxable_date", to).order("taxable_date"),
+  ]);
+  if (inv.error || rec.error || inv.data === null || rec.data === null) throw new Error("Invoice read failed");
+  const n = { b1: 0, v1: 0, b2: 0, v2: 0, b26: 0, b40: 0, v40: 0, b41: 0, v41: 0 };
+  for (const i of inv.data)
+    for (const it of i.invoice_items ?? []) {
+      const b = Number(it.quantity) * Number(it.unit_price);
+      const r = Number(it.vat_rate);
+      if (r === 21) { n.b1 += b; n.v1 += (b * r) / 100; }
+      else if (r === 12) { n.b2 += b; n.v2 += (b * r) / 100; }
+      else n.b26 += b;
+    }
+  for (const x of rec.data) {
+    if (Number(x.vat_rate) === 21) { n.b40 += Number(x.subtotal); n.v40 += Number(x.vat_amount); }
+    else if (Number(x.vat_rate) === 12) { n.b41 += Number(x.subtotal); n.v41 += Number(x.vat_amount); }
+  }
+  return { issued: inv.data, received: rec.data, values: Object.fromEntries(Object.entries(n).map(([k, x]) => [k, r2(x)])) as Vals };
+}
+type ReturnData = Awaited<ReturnType<typeof loadReturn>>;
 
 function ReturnPage() {
   const search = Route.useSearch();
@@ -45,29 +70,35 @@ function ReturnPage() {
   const [from, setFrom] = useState(search.from ?? new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString("sv-SE"));
   const [to, setTo] = useState(search.to ?? new Date(now.getFullYear(), now.getMonth(), 0).toLocaleDateString("sv-SE"));
   const linkedYear = /^\d{4}-\d{2}-\d{2}$/.test(from) && Number(from.slice(0, 4)) >= 1 ? Number(from.slice(0, 4)) : null;
-  const [v, setV] = useState<Vals>(zero);
-  const [loading, setLoading] = useState(false);
-  const [generated, setGenerated] = useState(false);
+  const report = useVatReport(from, to, loadReturn);
+  const { data, ready, loading, error } = report;
+  const [edited, setEdited] = useState<{ source: ReturnData; values: Vals } | null>(null);
+  const v = data ? (edited?.source === data ? edited.values : data.values) : blank;
+  const [generatedSource, setGeneratedSource] = useState<ReturnData | null>(null);
+  const generated = ready && data !== null && generatedSource === data;
+  const changePeriod = (bound: "from" | "to", value: string) => {
+    report.invalidate();
+    setEdited(null);
+    setGeneratedSource(null);
+    if (bound === "from") setFrom(value); else setTo(value);
+  };
+  const editAmount = (key: keyof Vals, value: string) => {
+    if (!ready || !data) return;
+    setGeneratedSource(null);
+    setEdited({ source: data, values: { ...v, [key]: value } });
+  };
+  const prefill = () => { setEdited(null); setGeneratedSource(null); void report.reload(); };
   const { data: profile } = useCompanyProfile();
   const docRef = useRef<HTMLDivElement>(null);
   const [attach, setAttach] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
   type Iss = { invoice_number: string; client_name: string; taxable_date: string; subtotal: number; vat_amount: number; total: number; vat_account: string };
   type Rec = { invoice_number: string; supplier_name: string; taxable_date: string; subtotal: number; vat_amount: number; total: number; expense_account: string; vat_account: string };
-  const [issued, setIssued] = useState<Iss[]>([]);
-  const [received, setReceived] = useState<Rec[]>([]);
-  const generate = async () => {
-    const [a, b] = await Promise.all([
-      supabase.from("invoices").select("invoice_number, client_name, taxable_date, subtotal, vat_amount, total, vat_account").gte("taxable_date", from).lte("taxable_date", to).order("taxable_date"),
-      supabase.from("received_invoices").select("invoice_number, supplier_name, taxable_date, subtotal, vat_amount, total, expense_account, vat_account").gte("taxable_date", from).lte("taxable_date", to).order("taxable_date"),
-    ]);
-    if (a.error || b.error) { toast.error("Faktury se nepodařilo načíst."); return; }
-    setIssued(a.data ?? []);
-    setReceived(b.data ?? []);
-    setGenerated(true);
-  };
+  const issued = data?.issued ?? [];
+  const received = data?.received ?? [];
+  const generate = () => { if (ready && data && !pdfBusy) setGeneratedSource(data); };
   const savePdf = async () => {
-    if (!docRef.current) return;
+    if (!docRef.current || !generated || loading || pdfBusy) return;
     setPdfBusy(true);
     try {
       await downloadElementAsPdf(docRef.current, `priznani-dph-${from}-${to}.pdf`);
@@ -78,35 +109,6 @@ function ReturnPage() {
       setPdfBusy(false);
     }
   };
-
-  const prefill = async () => {
-    setLoading(true);
-    const [inv, rec] = await Promise.all([
-      supabase.from("invoices").select("invoice_items(quantity, unit_price, vat_rate)").gte("taxable_date", from).lte("taxable_date", to),
-      supabase.from("received_invoices").select("subtotal, vat_rate, vat_amount").gte("taxable_date", from).lte("taxable_date", to),
-    ]);
-    const n = { b1: 0, v1: 0, b2: 0, v2: 0, b26: 0, b40: 0, v40: 0, b41: 0, v41: 0 };
-    for (const i of inv.data ?? [])
-      for (const it of i.invoice_items ?? []) {
-        const b = Number(it.quantity) * Number(it.unit_price);
-        const r = Number(it.vat_rate);
-        if (r === 21) { n.b1 += b; n.v1 += (b * r) / 100; }
-        else if (r === 12) { n.b2 += b; n.v2 += (b * r) / 100; }
-        else n.b26 += b;
-      }
-    for (const x of rec.data ?? []) {
-      if (Number(x.vat_rate) === 21) { n.b40 += Number(x.subtotal); n.v40 += Number(x.vat_amount); }
-      else if (Number(x.vat_rate) === 12) { n.b41 += Number(x.subtotal); n.v41 += Number(x.vat_amount); }
-    }
-    setV(Object.fromEntries(Object.entries(n).map(([k, x]) => [k, r2(x)])) as Vals);
-    setLoading(false);
-    setGenerated(false);
-  };
-
-  useEffect(() => {
-    prefill();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const num = (s: string) => Number(s.replace(",", ".").replace(/\s/g, "")) || 0;
   const out = num(v.v1) + num(v.v2);
@@ -147,14 +149,14 @@ function ReturnPage() {
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
-              <Label>Od</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <Label htmlFor="return-from">Od</Label>
+              <Input id="return-from" type="date" value={from} disabled={pdfBusy} onChange={(e) => changePeriod("from", e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label>Do</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              <Label htmlFor="return-to">Do</Label>
+              <Input id="return-to" type="date" value={to} disabled={pdfBusy} onChange={(e) => changePeriod("to", e.target.value)} />
             </div>
-            <Button variant="outline" onClick={prefill} disabled={loading}>
+            <Button variant="outline" onClick={prefill} disabled={loading || pdfBusy}>
               <RefreshCw className={`mr-1.5 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
               Načíst z faktur
             </Button>
@@ -166,6 +168,8 @@ function ReturnPage() {
               </Button>
             )}
           </div>
+          {error && <p role="alert" className="text-destructive">{error}</p>}
+          {loading && <p role="status" className="text-sm text-muted-foreground">Načítám faktury pro zvolené období…</p>}
           <table className="w-full text-sm">
             <thead className="text-left text-muted-foreground">
               <tr className="border-b">
@@ -181,20 +185,20 @@ function ReturnPage() {
                   <td className="py-2 pr-3 font-medium">{l.r}</td>
                   <td className="py-2 pr-3">{l.d}</td>
                   <td className="py-2 pr-3">
-                    {l.b && <Input inputMode="decimal" value={v[l.b]} onChange={(e) => { const key = l.b; if (key) setV({ ...v, [key]: e.target.value }); }} />}
+                    {l.b && <Input aria-label={`Řádek ${l.r} – základ`} inputMode="decimal" disabled={!ready || pdfBusy} value={v[l.b]} onChange={(e) => { const key = l.b; if (key) editAmount(key, e.target.value); }} />}
                   </td>
                   <td className="py-2">
-                    {l.t && <Input inputMode="decimal" value={v[l.t]} onChange={(e) => { const key = l.t; if (key) setV({ ...v, [key]: e.target.value }); }} />}
+                    {l.t && <Input aria-label={`Řádek ${l.r} – daň`} inputMode="decimal" disabled={!ready || pdfBusy} value={v[l.t]} onChange={(e) => { const key = l.t; if (key) editAmount(key, e.target.value); }} />}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
+            <input type="checkbox" checked={attach} disabled={pdfBusy} onChange={(e) => setAttach(e.target.checked)} />
             Přiložit seznam vydaných a přijatých faktur za období
           </label>
-          <Button onClick={generate}>
+          <Button onClick={generate} disabled={!ready || pdfBusy}>
             <FileDown className="mr-1.5 h-4 w-4" /> Vygenerovat přiznání
           </Button>
         </CardContent>
@@ -212,10 +216,10 @@ function ReturnPage() {
                 </p>
               </div>
               <div className="flex gap-2 print:hidden" data-html2canvas-ignore>
-                <Button size="sm" onClick={savePdf} disabled={pdfBusy}>
+                <Button size="sm" onClick={savePdf} disabled={pdfBusy || !generated || loading}>
                   <FileDown className="mr-1.5 h-4 w-4" /> {pdfBusy ? "Ukládám…" : "Uložit PDF"}
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => window.print()}>
+                <Button variant="outline" size="sm" disabled={pdfBusy || !generated || loading} onClick={() => { if (generated && !loading && !pdfBusy) window.print(); }}>
                   <Printer className="mr-1.5 h-4 w-4" /> Tisk
                 </Button>
               </div>

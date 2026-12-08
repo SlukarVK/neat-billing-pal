@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Opravit zneplatnění, nové načítání a bezpečné exporty období Přiznání DPH a Kontrolního hlášení; ověřit přepínání, ruční částky a chyby bez změny záznamů.
+
 - [x] Přiznání DPH: přiložit faktury a uložit jako PDF
 - [x] Přesunout hlavní nabídku do levého postranního panelu
 - [x] Kontrolní hlášení DPH
